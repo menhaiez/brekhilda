@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.20",
+    "name": "Brekhilda 0.9.24",
     "author": "Menhaiez",
-    "version": (0, 9, 20),
+    "version": (0, 9, 24),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -1546,8 +1546,9 @@ class DraftFixSettings(bpy.types.PropertyGroup):
         default=False,
     )
     dim_axes: BoolProperty(
-        name="Размерные линии",
-        description=("Линии по осям: X — красная, Y — зелёная, Z — синяя. "
+        name="Размерные линии (Beta)",
+        description=("Beta: размерные линии ещё дорабатываются; подписи размеров "
+                     "работают. Линии по осям: X — красная, Y — зелёная, Z — синяя. "
                      "Подписи окрашены в цвет оси; по Z подпись вдоль линии, "
                      "если помещается"),
         default=False,
@@ -2947,7 +2948,7 @@ class DRAFT_OT_dimensions(Operator):
     bl_idname = "draft.dimensions"
     bl_label = "Подписать размеры"
     bl_description = ("Создать текстовые подписи Ш/Г/В рядом с моделями. "
-                      "1 единица Blender = 1 мм")
+                      "1 единица Blender = 1 мм. Размерные линии — Beta.")
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
@@ -4092,7 +4093,8 @@ class DRAFT_OT_engrave_set_font(Operator):
 class DRAFT_OT_engrave_mode(Operator):
     bl_idname = "draft.engrave_mode"
     bl_label = "Режим гравировки"
-    bl_description = "Текст между линиями или вдоль одной линии"
+    bl_description = ("Режим текста: между линиями (рабочий) или вдоль линии "
+                      "(Beta, ещё дорабатывается)")
 
     mode: StringProperty()
 
@@ -4712,9 +4714,10 @@ _ITEM_DEFS = (
     ('quick', "Q-меню", "Q menu"),
 )
 
-# Модули, которые ещё активно развиваются. В UI к их названию добавляется
+# Незаконченные/нестабильные части аддона. В UI к названию добавляется
 # «(Beta)», чтобы было честно и понятно, что часть поведения может меняться.
-_BETA_ITEMS = {'colors', 'tabs', 'quick'}
+# Цвета, N-панель и Q-меню уже рабочие — их Beta-метки убраны.
+_BETA_ITEMS = {'engrave', 'mold'}
 
 
 _ITEM_HAS_PARAMS = {
@@ -4726,21 +4729,85 @@ _ITEM_HAS_PARAMS = {
 
 
 _ITEM_HINTS = {
-    'hf': ("Пересобрать heightfield с гарантированным уклоном", "Rebuild a heightfield with a guaranteed wall angle"),
-    'print3d': ("Поднутрение и развёртываемость (3D-Print)", "Hollow and make manifold (3D-Print)"),
-    'remesh': ("Ремеш до целевого числа вершин", "Remesh to a target vertex count"),
-    'simplify': ("Упростить сетку до целевого числа", "Simplify the mesh to a target"),
-    'analysis': ("Анализ проходимости фрезы", "Cutter reach analysis"),
-    'backing': ("Подложка с объёмными надписями", "Backing plate with raised labels"),
-    'skirt': ("Юбка, контур площадки, плоское дно", "Skirt, platform outline, flat bottom"),
-    'flat': ("Опустить и выровнять низ", "Lower and flatten the bottom"),
-    'key': ("Ключ для опалубки и кривые по краям", "Mold alignment key and edge curves"),
-    'dimensions': ("Размерные линии в геометрии", "Dimension lines in geometry"),
-    'engrave': ("Текст под лазерную гравировку между или вдоль линии реза", "Laser engraving text between or along a cut line"),
-    'colors': ("Выдели объекты и кликни цвет / Select objects and click a color", "Opacity and palette / Object color"),
-    'tabs': ("Скрыть/показать вкладки N-панели, включая панели других аддонов", "Hide/show N-panel tabs, including other add-ons' panels"),
-    'mold': ("Переименовать по правилам FW / MDL / BP / PRT", "Rename by FW / MDL / BP / PRT rules"),
-    'quick': ("Быстрое меню на Q: складка, пометка рёбер, Bool, STL", "Quick menu on Q: crease, edge marks, Bool, STL"),
+    'hf': (
+        "Пересобрать рельеф в heightfield с гарантированным уклоном стенок: "
+        "убирает поднутрения и слишком крутые участки. Создаёт копию имя_HF, "
+        "оригинал не трогает.",
+        "Rebuild the relief as a heightfield with a guaranteed wall angle: "
+        "removes undercuts and too-steep areas. Creates an имя_HF copy, original untouched."),
+    'print3d': (
+        "Инструменты 3D-Print: «Поднутрение» (Hollow) и «Сделать развёртываемой» "
+        "(Make Manifold) — без переключения вкладки.",
+        "3D-Print tools: Hollow and Make Manifold without switching tabs."),
+    'remesh': (
+        "Воксельный ремеш до целевого числа вершин: подбирает воксель и "
+        "пересобирает сетку от исходной, а не от результата предыдущего прохода.",
+        "Voxel remesh to a target vertex count: picks the voxel size and rebuilds "
+        "from the original mesh, not from the previous pass."),
+    'simplify': (
+        "Упростить сетку модификатором Decimate до заданного числа вершин.",
+        "Simplify the mesh with Decimate down to a target vertex count."),
+    'analysis': (
+        "Анализ проходимости фрезы: раскрашивает уклоны и поднутрения, проверяет "
+        "шаровую, плоскую, конусную и V-фрезу. Автообновление после правок в скульпте.",
+        "Cutter reach analysis: colours slopes and undercuts, checks ball, flat, "
+        "taper and V cutters. Auto-updates after sculpt edits."),
+    'backing': (
+        "Подложка под модель с объёмными надписями Extruder и названия, сторонами "
+        "С/Ю/В/З, щелями 4.6/3.5 и параметрами плиты.",
+        "Backing plate with raised Extruder/name labels, N/S/E/W sides, 4.6/3.5 gaps "
+        "and plate parameters."),
+    'skirt': (
+        "Жертвенная юбка: нарастить/пересчитать низ и контур площадки, чтобы "
+        "скульпт не портил рабочее дно.",
+        "Sacrificial skirt: grow/rebuild the bottom and platform outline so "
+        "sculpting does not damage the working floor."),
+    'flat': (
+        "Опустить и выровнять низ модели на заданный процент — плоское дно для "
+        "печати и базирования.",
+        "Lower and flatten the bottom by a percentage — a flat base for printing "
+        "and mounting."),
+    'key': (
+        "Ключ для опалубки: контур с кольцом, мостиком, толщиной и отступом. "
+        "«Кривые по петлям» строят кривые по краям ключа.",
+        "Mold alignment key: contour with ring, bridge, thickness and offset. "
+        "Loop curves build curves along the key edges."),
+    'dimensions': (
+        "Подписи размеров модели: Ш/В/Г и размерные линии. Текст и линии — "
+        "в геометрии. Размерные линии помечены Beta.",
+        "Model dimension labels: W/H/D and dimension lines, as geometry. "
+        "Dimension lines are marked Beta."),
+    'engrave': (
+        "Beta: уверенно работает текст между двумя линиями; режим «Вдоль линии» "
+        "ещё дорабатывается. Контурные шрифты Montserrat/Poiret One и "
+        "однолинейный ГОСТ, кернинг, сдвиг, сторона.",
+        "Beta: text between two lines is the reliable mode; Along line is still "
+        "being finished. Outline fonts Montserrat/Poiret One and single-line GOST, "
+        "kerning, shift, side."),
+    'colors': (
+        "Палитра цветов, прозрачность и сброс: быстро различать модели, опалубки "
+        "и заготовки в большой сцене.",
+        "Palette, opacity and reset: quickly tell models, molds and blanks apart "
+        "in a busy scene."),
+    'tabs': (
+        "Свои вкладки N-панели: распределить модули, задать порядок, скрыть и "
+        "показать вкладки — включая панели других аддонов.",
+        "Custom N-panel tabs: arrange modules, set order, hide/show tabs — "
+        "including other add-ons' panels."),
+    'mold': (
+        "Beta: автоопределение и обучение переименованиям ещё дорабатываются. "
+        "Для надёжности выбери класс вручную и нажми «Переименовать выбранные». "
+        "«Создать папки» и «Распределить по папкам» — отдельными кнопками.",
+        "Beta: auto-classification and rename training are still in progress. "
+        "For reliability, pick the class manually and press Rename selected. "
+        "Create folders and Distribute to folders are separate buttons."),
+    'quick': (
+        "Быстрое меню на Q: избранные операции, свойства и меню. Список "
+        "настраивается в N-панели; подсказки горячих клавиш Bool Tool в Q "
+        "скрыты, сами сочетания продолжают работать.",
+        "Quick Q menu: favourite operators, properties and menus. Configure in "
+        "the N-panel; Bool Tool shortcut hints are hidden in Q, the actual "
+        "shortcuts still work."),
 }
 
 
@@ -5265,7 +5332,7 @@ def _draw_dimensions(box, s, context, params, prefs):
         box.prop(s, "dim_ignore_key",
                  text=_t(prefs, "Игнорировать ключ", "Ignore key"))
         box.prop(s, "dim_axes",
-                 text=_t(prefs, "Размерные линии", "Dimension lines"))
+                 text=_t(prefs, "Размерные линии (Beta)", "Dimension lines (Beta)"))
     box.operator("draft.dimensions", text=_t(prefs, "Подписать размеры", "Add dimensions"))
 
 
@@ -5278,7 +5345,7 @@ def _draw_engrave(box, s, context, params, prefs):
                           depress=(s.engrave_mode == 'TWO'))
         op.mode = 'TWO'
         op = row.operator("draft.engrave_mode",
-                          text=_t(prefs, "Вдоль линии", "Along line"),
+                          text=_t(prefs, "Вдоль линии (Beta)", "Along line (Beta)"),
                           depress=(s.engrave_mode == 'ONE'))
         op.mode = 'ONE'
         box.menu("DRAFT_MT_engrave_fonts",
@@ -5528,6 +5595,19 @@ def _draw_mold(box, s, context, params, prefs):
             op = row.operator("brekhilda.mn_force_custom", text=c.code)
             op.code = c.code
 
+    box.separator()
+    row = box.row(align=True)
+    op = row.operator("brekhilda.mn_rename",
+                      text=_t(prefs, "Переименовать выбранные",
+                              "Rename selected"))
+    op.scope = 'SELECTED'
+    row = box.row(align=True)
+    row.operator("brekhilda.mn_create_folders",
+                 text=_t(prefs, "Создать папки", "Create folders"))
+    row.operator("brekhilda.mn_distribute_folders",
+                 text=_t(prefs, "Распределить по папкам",
+                         "Distribute to folders"))
+
     objs = [o for o in context.selected_objects
             if o.type == 'MESH' and o.get("mn_class")]
     for o in objs[:4]:
@@ -5548,7 +5628,7 @@ class DRAFT_OT_mn_settings(Operator):
 
 
 class DRAFT_PT_mold_settings(Panel):
-    bl_label = "Переименовать"
+    bl_label = "Переименовать (Beta)"
     bl_idname = "DRAFT_PT_mold_settings"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'WINDOW'
@@ -5666,6 +5746,9 @@ class DRAFT_PT_mold_settings(Panel):
                  text=_t(prefs, "Красить папки под фигурку", "Color folders"))
         col.prop(scene, "mn_translit_folders",
                  text=_t(prefs, "Папки проектов транслитом", "Translit folders"))
+        col.prop(scene, "mn_split_folders",
+                 text=_t(prefs, "Подпапки по классам (FW, MDL…)",
+                         "Class subfolders (FW, MDL…)"))
 
         row = box.row(align=True)
         for mode, ru, en in (("DOC", "По документу", "By document"),
@@ -8458,7 +8541,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.20")
+        self.layout.label(text="Brekhilda 0.9.24")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)
@@ -9220,7 +9303,9 @@ def _bk_apply_rules(objs):
 class DRAFT_OT_mold_classify_rules(Operator):
     bl_idname = "brekhilda.mn_classify_rules"
     bl_label = "Разметить по правилам"
-    bl_description = "Классифицировать, затем применить правила FW/PRT/MDL"
+    bl_description = ("Beta: автоматически разметить и применить правила "
+                      "FW/PRT/MDL. Надёжнее — вручную выбрать класс кнопками "
+                      "ниже и нажать «Переименовать выбранные»")
     bl_options = {'REGISTER', 'UNDO'}
 
     scope: StringProperty(default='VISIBLE')
@@ -9351,7 +9436,9 @@ class DRAFT_OT_mold_remove_class(Operator):
 class DRAFT_OT_mold_force_custom(Operator):
     bl_idname = "brekhilda.mn_force_custom"
     bl_label = "Назначить класс"
-    bl_description = "Назначить кастомный класс выделенным мешам"
+    bl_description = ("Ручной режим: назначить класс выделенным мешам. "
+                      "Если включено «Сразу переименовывать» — сразу переименует "
+                      "и разложит по папкам")
     bl_options = {'REGISTER', 'UNDO'}
 
     code: StringProperty(default="")
@@ -9409,7 +9496,8 @@ class DRAFT_OT_mold_force_custom(Operator):
             old_data = obj.data.name if obj.data else ""
             old_colls = [c.name for c in obj.users_collection]
             proj = ns["project_collection"](obj)
-            if item.folder and proj is not None:
+            if item.folder and proj is not None and \
+                    bool(getattr(scene, "mn_split_folders", True)):
                 abbr = ns["project_abbr"](proj)
                 full = "%s_%s" % (prefix, abbr) if abbr else prefix
                 coll = ns["ensure_child"](proj, full, None, role=self.code)
@@ -9436,6 +9524,221 @@ class DRAFT_OT_mold_force_custom(Operator):
             except Exception:
                 pass
         self.report({'INFO'}, "Класс %s: %d" % (self.code, len(objs)))
+        return {'FINISHED'}
+
+
+def _mn_source_objects(context):
+    """Выделенные меши, а если ничего не выделено — все видимые меши сцены."""
+    sel = [o for o in context.selected_objects if o.type == 'MESH']
+    if sel:
+        return sel
+    out = []
+    for o in context.scene.objects:
+        if o.type != 'MESH':
+            continue
+        try:
+            if o.visible_get():
+                out.append(o)
+        except Exception:
+            out.append(o)
+    return out
+
+
+def _mn_folder_parent(obj):
+    """Папка-родитель для операций с папками.
+
+    Обычно это коллекция проекта (первого уровня). Если объект лежит в
+    стандартной Collection, тоже используем её как папку, а сокращение берём
+    из имени документа — иначе кнопки не работали бы в простых сценах.
+    """
+    ns = _MN
+    try:
+        proj = ns["project_collection"](obj)
+    except Exception:
+        proj = None
+    if proj is not None:
+        try:
+            return proj, str(ns["project_abbr"](proj))
+        except Exception:
+            return proj, ""
+    try:
+        near = ns["nearest_collection"](obj)
+        root = bpy.context.scene.collection
+        # Если объект уже лежит в подпапке класса (FW_..., MDL_...) под
+        # стандартной Collection, поднимаемся к самой Collection.
+        try:
+            pm = ns["_parent_map"]()
+            ours = ns["OUR_SUBCOLLECTIONS"]
+            while (near is not None and near != root
+                   and (near.get("mn_role") in ours or near.name in ours)):
+                near = pm.get(near)
+        except Exception:
+            pass
+        if near is not None and near != root:
+            try:
+                abbr = ns["abbreviate"](ns["clean_name"](ns["doc_stem"]()))
+            except Exception:
+                abbr = ""
+            return near, abbr
+    except Exception:
+        pass
+    return None, ""
+
+
+def _mn_class_folder(parent, abbr, cls, backup=False):
+    ns = _MN
+    if parent is None:
+        return None
+    if not bool(getattr(bpy.context.scene, "mn_split_folders", True)):
+        return parent
+    name = "Backup" if backup else {"MFW": "FW", "BAK": "Backup"}.get(cls, cls)
+    full = "%s_%s" % (name, abbr) if abbr else name
+    color = "COLOR_08" if name == "Backup" else None
+    return ns["ensure_child"](parent, full, color, role=name)
+
+
+class DRAFT_OT_mn_create_folders(Operator):
+    bl_idname = "brekhilda.mn_create_folders"
+    bl_label = "Создать папки"
+    bl_description = ("Создать подпапки классов (FW, MDL, BP, …) в папках "
+                      "проектов. Объекты не перемещаются и не переименовываются.")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        ns = _MN
+        if not ns:
+            self.report({'ERROR'}, "Переименовать не загружен")
+            return {'CANCELLED'}
+        scene = context.scene
+        if not bool(getattr(scene, "mn_split_folders", True)):
+            self.report({'INFO'},
+                        "Режим «всё в одной папке»: подпапки не создаются")
+            return {'FINISHED'}
+        objs = _mn_source_objects(context)
+        if not objs:
+            self.report({'WARNING'}, "В сцене нет мешей")
+            return {'CANCELLED'}
+        prefs = _prefs(context)
+        try:
+            _ensure_mold_classes(prefs)
+        except Exception:
+            pass
+        codes = [str(c.code) for c in getattr(prefs, "mold_classes", [])
+                 if bool(c.visible)]
+        if not codes:
+            # Если настройки ещё не загрузились — создаём стандартный набор.
+            codes = ["FW", "MDL", "BP", "BOOL", "MFW", "PRT", "BAK"]
+
+        # Сокращения и транслит — как при переименовании.
+        projects = []
+        for obj in objs:
+            try:
+                proj = ns["project_collection"](obj)
+            except Exception:
+                proj = None
+            if proj is not None and proj not in projects:
+                projects.append(proj)
+        try:
+            ns["assign_abbrs"](projects)
+            if bool(getattr(scene, "mn_translit_folders", True)):
+                ns["translit_projects"](projects)
+        except Exception:
+            pass
+
+        parents = []
+        for obj in objs:
+            parent, abbr = _mn_folder_parent(obj)
+            if parent is not None and all(parent != p for p, _a in parents):
+                parents.append((parent, abbr))
+        if not parents:
+            self.report({'WARNING'},
+                        "Не найдено папок проектов — объекты лежат в корне сцены")
+            return {'CANCELLED'}
+
+        created = 0
+        for parent, abbr in parents:
+            for code in codes:
+                full = ("%s_%s" % ({"MFW": "FW", "BAK": "Backup"}.get(code, code),
+                                    abbr) if abbr else
+                        {"MFW": "FW", "BAK": "Backup"}.get(code, code))
+                role = {"MFW": "FW", "BAK": "Backup"}.get(code, code)
+                existed = any(
+                    (ch.get("mn_role") == role or ch.name == full)
+                    for ch in parent.children)
+                color = "COLOR_08" if role == "Backup" else None
+                ns["ensure_child"](parent, full, color, role=role)
+                if not existed:
+                    created += 1
+        self.report({'INFO'},
+                    "Папок создано: %d; проектов: %d" % (created, len(parents)))
+        return {'FINISHED'}
+
+
+class DRAFT_OT_mn_distribute_folders(Operator):
+    bl_idname = "brekhilda.mn_distribute_folders"
+    bl_label = "Распределить по папкам"
+    bl_description = ("Разложить уже размеченные объекты по папкам классов "
+                      "(FW, MDL, BP, …) без переименования. Если выделены "
+                      "объекты — только выделенные, иначе все видимые.")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        ns = _MN
+        if not ns:
+            self.report({'ERROR'}, "Переименовать не загружен")
+            return {'CANCELLED'}
+        scene = context.scene
+        objs = _mn_source_objects(context)
+        if not objs:
+            self.report({'WARNING'}, "В сцене нет мешей")
+            return {'CANCELLED'}
+        try:
+            projects = []
+            for obj in objs:
+                proj = ns["project_collection"](obj)
+                if proj is not None and proj not in projects:
+                    projects.append(proj)
+            ns["assign_abbrs"](projects)
+            if bool(getattr(scene, "mn_translit_folders", True)):
+                ns["translit_projects"](projects)
+        except Exception:
+            pass
+
+        moved = skipped = no_class = no_parent = 0
+        auto_color = bool(getattr(scene, "mn_auto_color", True))
+        for obj in objs:
+            cls = obj.get("mn_class")
+            if not cls:
+                no_class += 1
+                continue
+            parent, abbr = _mn_folder_parent(obj)
+            if parent is None:
+                no_parent += 1
+                continue
+            backup = False
+            try:
+                backup = bool(ns["is_backup_object"](obj))
+            except Exception:
+                pass
+            if backup and str(cls) != "MDL":
+                cls = "BAK"
+                obj["mn_class"] = "BAK"
+            target = _mn_class_folder(parent, abbr, str(cls), backup)
+            if target is not None and ns["move_to_collection"](obj, target):
+                moved += 1
+                if auto_color:
+                    try:
+                        ns["paint_project"](obj)
+                    except Exception:
+                        pass
+            else:
+                skipped += 1
+        self.report({'INFO'},
+                    "Разложено: %d; уже на месте/пропущено: %d; без класса: %d"
+                    % (moved, skipped, no_class))
+        if moved == 0 and no_class:
+            self.report({'WARNING'},
+                        "Сначала разметьте объекты (кнопка «Разметить» или класс вручную)")
         return {'FINISHED'}
 
 
@@ -9492,6 +9795,8 @@ _classes = (
     DRAFT_OT_mold_add_class,
     DRAFT_OT_mold_remove_class,
     DRAFT_OT_mold_force_custom,
+    DRAFT_OT_mn_create_folders,
+    DRAFT_OT_mn_distribute_folders,
     DRAFT_OT_mold_toggle_class,
     DRAFT_OT_mold_examples_info,
     DRAFT_OT_mold_rules_info,
@@ -10249,6 +10554,30 @@ def _mn_init():
         1,
     )
     exec(compile(src, "<brekhilda_mold_backend>", "exec"), back_ns)
+    # Режим «всё в одной папке с именованием»: при выключенной галочке
+    # mn_split_folders переименование и распределение не создают подпапки
+    # классов, а кладут объекты в корень папки проекта.
+    _orig_sub = back_ns.get("sub_collection")
+    _orig_bak = back_ns.get("backup_collection")
+
+    def _sub_collection_mode(obj, cls):
+        try:
+            if not bool(getattr(bpy.context.scene, "mn_split_folders", True)):
+                return back_ns["project_collection"](obj)
+        except Exception:
+            pass
+        return _orig_sub(obj, cls) if _orig_sub is not None else None
+
+    def _backup_collection_mode(obj):
+        try:
+            if not bool(getattr(bpy.context.scene, "mn_split_folders", True)):
+                return back_ns["project_collection"](obj)
+        except Exception:
+            pass
+        return _orig_bak(obj) if _orig_bak is not None else None
+
+    back_ns["sub_collection"] = _sub_collection_mode
+    back_ns["backup_collection"] = _backup_collection_mode
     back_ns["core"] = core_obj
     back_ns["load_model"] = _mn_load_model
     _MN = back_ns
@@ -10300,6 +10629,13 @@ def _mn_scene_register():
         description="Переименовывать коллекции проектов в латиницу",
         default=True,
     )
+    bpy.types.Scene.mn_split_folders = BoolProperty(
+        name="Подпапки по классам",
+        description=("Вкл: FW, MDL, BP и другие классы лежат в отдельных подпапках "
+                     "проекта. Выкл: всё хранится в одной папке проекта, а класс "
+                     "остаётся в имени объекта (FW_..., MDL_...)."),
+        default=True,
+    )
     bpy.types.Scene.mn_naming = EnumProperty(
         name="Схема имён",
         items=[
@@ -10312,7 +10648,8 @@ def _mn_scene_register():
 
 def _mn_scene_unregister():
     for name in ("mn_threshold", "mn_naming", "mn_auto_rename",
-                 "mn_auto_color", "mn_translit_folders", "mn_use_existing"):
+                 "mn_auto_color", "mn_translit_folders", "mn_use_existing",
+                 "mn_split_folders"):
         try:
             if hasattr(bpy.types.Scene, name):
                 delattr(bpy.types.Scene, name)

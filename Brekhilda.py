@@ -6313,10 +6313,70 @@ class DRAFT_OT_qk_run(Operator):
         return {'CANCELLED'}
 
 
+class DRAFT_OT_qk_bool_auto(Operator):
+    """Обёртка для Bool Tool-операций в Q-меню.
+
+    У исходных object.boolean_auto_union/difference есть привязка Shift Ctrl
+    Numpad +/-. Blender автоматически рисует её рядом с кнопкой оператора.
+    У этой обёртки привязки нет, поэтому подсказка клавиш не отображается,
+    а действие выполняет тот же оператор Bool Tool.
+    """
+
+    bl_idname = "draft.qk_bool_auto"
+    bl_label = "Boolean"
+    bl_description = "Auto Boolean operation from the Q menu (Union / Difference)"
+    bl_options = {'REGISTER'}
+
+    mode: EnumProperty(
+        items=(('UNION', "Union", "Auto Boolean Union"),
+               ('DIFFERENCE', "Difference", "Auto Boolean Difference")),
+        default='UNION')
+    flip: BoolProperty(default=False)
+
+    def _run(self, context, invoke):
+        name = ("boolean_auto_union" if self.mode == 'UNION'
+                else "boolean_auto_difference")
+        op = getattr(bpy.ops.object, name, None)
+        if op is None:
+            self.report({'ERROR'}, "Bool Tool is not installed or disabled")
+            return {'CANCELLED'}
+        try:
+            if invoke:
+                return op('INVOKE_DEFAULT', flip=self.flip)
+            return op(flip=self.flip)
+        except Exception as ex:
+            self.report({'ERROR'}, str(ex))
+            return {'CANCELLED'}
+
+    def invoke(self, context, event):
+        if len(context.selected_objects) < 2:
+            self.report({'WARNING'},
+                        "Boolean operator needs at least two selected objects")
+            return {'CANCELLED'}
+        return self._run(context, True)
+
+    def execute(self, context):
+        return self._run(context, False)
+
+
 def _qk_draw_item(layout, item, label, context, run_ctx=None, run_key=None):
     typ = item.get("type")
     try:
         if typ == 2:
+            bool_wrap = _QK_BOOL_WRAP.get(item.get("op_id", ""))
+            if bool_wrap:
+                mode, name = bool_wrap
+                if not hasattr(getattr(bpy.ops, "object", None), name):
+                    return False
+                op = layout.operator("draft.qk_bool_auto", text=label)
+                op.mode = mode
+                try:
+                    props = item.get("props") or {}
+                    if props.get("flip"):
+                        op.flip = True
+                except Exception:
+                    pass
+                return True
             pyid = _qk_py_op(item.get("op_id", ""))
             if not pyid:
                 return False
@@ -6489,6 +6549,13 @@ _QK_OP_NAMES = {
     "OBJECT_OT_boolean_auto_union": "Union",
     "WM_OT_stl_export": "Экспорт STL",
     "WM_OT_stl_import": "Импорт STL",
+}
+# В Q-меню Bool Tool-операции показывали свои горячие клавиши
+# (Shift Ctrl Numpad +/-). Для них рисуем обёртку без привязки к keymap:
+# подсказка клавиш исчезает, а само действие остаётся тем же.
+_QK_BOOL_WRAP = {
+    "OBJECT_OT_boolean_auto_union": ("UNION", "boolean_auto_union"),
+    "OBJECT_OT_boolean_auto_difference": ("DIFFERENCE", "boolean_auto_difference"),
 }
 _QK_PROP_NAMES = {
     "show_stats": "Статистика",
@@ -9483,6 +9550,7 @@ _classes = (
     DRAFT_OT_qk_toggle,
     DRAFT_OT_qk_remove_std,
     DRAFT_OT_qk_run,
+    DRAFT_OT_qk_bool_auto,
     DRAFT_MT_qk_row,
     DRAFT_MT_qk_item,
     DRAFT_OT_qk_move_edge,

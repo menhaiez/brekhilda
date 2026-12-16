@@ -1,0 +1,16 @@
+﻿Brekhilda 0.4.4 — font notices
+================================
+
+Contour fonts:
+1) Montserrat — Copyright 2024 The Montserrat.Git Project Authors.
+   SIL Open Font License 1.1. Full license: OFL_Montserrat.txt.
+2) Poiret One — Copyright 2011 Denis Masharov.
+   SIL Open Font License 1.1. Full license: OFL_PoiretOne.txt.
+
+Single-line font:
+GOST 2.304-81 Type A — Copyright (c) 2015-2016 Sergey S. Betke.
+Source: https://github.com/Metrolog/Font.GOST2.304-81
+Licensed under the Apache License, Version 2.0.
+Full license: LICENSE_GOST_Apache-2.0.txt; notice: NOTICE_GOST.txt.
+
+All licenses permit commercial use and embedding with the notices retained.

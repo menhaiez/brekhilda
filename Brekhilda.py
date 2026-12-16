@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.24",
+    "name": "Brekhilda 0.9.25",
     "author": "Menhaiez",
-    "version": (0, 9, 24),
+    "version": (0, 9, 25),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -1343,17 +1343,6 @@ def _schedule_swatches():
             bpy.app.timers.register(_deferred_swatches, first_interval=0.1)
     except Exception:
         pass
-
-
-def _swatch_watch():
-    try:
-        s = bpy.context.scene.draft_fix
-        if any(_palette_key(it.color) not in _SWATCH_CACHE for it in s.palette):
-            _ensure_palette(s)
-            _redraw_all()
-    except Exception:
-        pass
-    return 5.0
 
 
 def _alpha_toggled(self, context):
@@ -5138,6 +5127,9 @@ def _init_layout():
             _ensure_tabs(addon.preferences)
             _refresh_info_descriptions(addon.preferences)
             _ensure_engrave_settings()
+        # Однократно применяем скрытые вкладки при загрузке/старте.
+        # Постоянного таймера и периодической перерисовки здесь больше нет.
+        _restore_hidden()
         for win in bpy.context.window_manager.windows:
             for area in win.screen.areas:
                 area.tag_redraw()
@@ -6218,17 +6210,6 @@ def _quick_crease_changed(self, context):
         _quick_write_crease(context, self.quick_crease)
     except Exception:
         pass
-
-
-def _quick_sync_timer():
-    try:
-        if _QUICK_GUARD:
-            return 2.0
-        if bpy.context.mode in ('EDIT_MESH', 'OBJECT'):
-            _quick_sync_crease(bpy.context)
-    except Exception:
-        pass
-    return 2.0
 
 
 def _quick_apply_marks(context, kind, mark):
@@ -8541,7 +8522,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.24")
+        self.layout.label(text="Brekhilda 0.9.25")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)
@@ -10046,160 +10027,52 @@ def _quick_refresh_keymap():
         print("Brekhilda Q keymap failed:", ex)
 
 
-_AUTOSAVE_LAST = 0.0
-_AUTOSAVE_BUSY = False
-_AUTOSAVE_DIRTY = False
-_AUTOSAVE_OWN = False
-_AUTOSAVE_NATIVE_PREF = None
+_NATIVE_AUTOSAVE_NEEDS_INIT = False
 
 
-def _autosave_filepath():
-    """Путь к autosave-файлу текущей сессии (как у штатного Blender)."""
-    try:
-        fp = bpy.data.filepath
-        pid = os.getpid()
-        if fp:
-            base = os.path.splitext(os.path.basename(fp))[0]
-            name = "%s_%d_autosave.blend" % (base, pid)
-        else:
-            name = "%d_autosave.blend" % pid
-        return os.path.join(tempfile.gettempdir(), name)
-    except Exception:
-        return ""
+def _restore_native_autosave():
+    """Вернуть штатный автосейв Blender.
 
-
-def _autosave_mark_dirty(*args):
-    """bpy.data.is_dirty в 5.3 не обновляется из таймеров/скриптов, поэтому
-    отдельно запоминаем, что в сцене были изменения."""
-    global _AUTOSAVE_DIRTY
-    if not _AUTOSAVE_BUSY:
-        _AUTOSAVE_DIRTY = True
-
-
-def _autosave_on_save(*args):
-    global _AUTOSAVE_LAST, _AUTOSAVE_DIRTY
-    _AUTOSAVE_LAST = time.monotonic()
-    _AUTOSAVE_DIRTY = False
-
-
-def _autosave_on_load(*args):
-    global _AUTOSAVE_LAST, _AUTOSAVE_DIRTY
-    _AUTOSAVE_LAST = time.monotonic()
-    _AUTOSAVE_DIRTY = False
-
-
-def _autosave_tick():
-    """Страховка auto-save в обход штатного таймера.
-
-    Штатный auto-save в 5.3 не пишется в Edit/Sculpt и всегда сжимает файл
-    (на тяжёлой сцене это большая пауза). Поэтому на время работы аддона
-    штатный таймер отключается, а мы пишем тот же autosave-файл через
-    wm.save_auto_save() — но в тяжёлой сцене реже, чтобы не подвешивать UI.
+    Своих автосейвов, таймеров и записи файлов в аддоне нет. Если прошлая
+    версия выключила штатную галочку (она хранится в userpref), включаем её
+    обратно и сохраняем настройки.
     """
-    global _AUTOSAVE_LAST, _AUTOSAVE_BUSY, _AUTOSAVE_DIRTY
+    global _NATIVE_AUTOSAVE_NEEDS_INIT
+    _NATIVE_AUTOSAVE_NEEDS_INIT = False
     try:
-        if bpy.app.background or _AUTOSAVE_BUSY or not _AUTOSAVE_OWN:
-            return 20.0
-        if not (_AUTOSAVE_DIRTY or bpy.data.is_dirty):
-            return 20.0
         fprefs = bpy.context.preferences.filepaths
-        minutes = int(getattr(fprefs, "auto_save_time", 2) or 2)
-        interval = max(60, minutes * 60 + 10)
-        p = _autosave_filepath()
-        # Для тяжёлой сцены (>150 МБ autosave) сжатие и запись занимают
-        # заметное время. Если пользователь не просил 1 минуту, пишем реже:
-        # 4 минуты вместо 2. Ручной Ctrl+S работает как обычно.
+        if bool(fprefs.use_auto_save_temporary_files):
+            return
+        fprefs.use_auto_save_temporary_files = True
         try:
-            if minutes >= 2 and p and os.path.exists(p) and os.path.getsize(p) > 150 * 1024 * 1024:
-                interval = max(interval, 240)
+            bpy.ops.wm.save_userpref()
         except Exception:
             pass
-        now = time.monotonic()
-        if now - _AUTOSAVE_LAST < interval:
-            return 20.0
-        # Если штатный таймер ещё успел записать свежий сжатый файл до
-        # остановки — не дублируем тяжёлую запись.
-        try:
-            p0 = _autosave_filepath()
-            if p0 and os.path.exists(p0):
-                age = time.time() - os.path.getmtime(p0)
-                if 0 <= age < 60:
-                    _AUTOSAVE_LAST = now
-                    return 20.0
-        except Exception:
-            pass
-        _AUTOSAVE_LAST = now
-        _AUTOSAVE_BUSY = True
-        try:
+        # Штатный таймер создаётся при старте Blender. Если на старте галочка
+        # была выключена, один раз просим штатный оператор перезапустить его.
+        _NATIVE_AUTOSAVE_NEEDS_INIT = True
+    except Exception:
+        pass
+
+
+def _init_native_autosave_timer():
+    """Однократно запустить штатный таймер автосейва Blender.
+
+    Это не наш автосейв: вызывается штатный wm.save_auto_save(), после чего
+    дальше работает только встроенный таймер Blender.
+    """
+    global _NATIVE_AUTOSAVE_NEEDS_INIT
+    if not _NATIVE_AUTOSAVE_NEEDS_INIT:
+        return None
+    _NATIVE_AUTOSAVE_NEEDS_INIT = False
+    if bpy.app.background:
+        return None
+    try:
+        if bpy.context.preferences.filepaths.use_auto_save_temporary_files:
             bpy.ops.wm.save_auto_save()
-            _AUTOSAVE_DIRTY = False
-            print("Brekhilda: autosave written", p)
-        finally:
-            _AUTOSAVE_BUSY = False
-    except Exception as ex:
-        print("Brekhilda autosave failed:", ex)
-    return 20.0
-
-
-def _autosave_register():
-    global _AUTOSAVE_LAST, _AUTOSAVE_DIRTY, _AUTOSAVE_OWN, _AUTOSAVE_NATIVE_PREF
-    _AUTOSAVE_LAST = time.monotonic()
-    # is_dirty из таймера/скрипта в 5.3 может быть false даже при звёздочке
-    # в заголовке; один страховочный снимок после регистрации не помешает.
-    _AUTOSAVE_DIRTY = True
-    _AUTOSAVE_OWN = False
-    _AUTOSAVE_NATIVE_PREF = None
-    try:
-        fprefs = bpy.context.preferences.filepaths
-        _AUTOSAVE_NATIVE_PREF = bool(fprefs.use_auto_save_temporary_files)
-        # Штатный таймер пишет сжатый autosave и не умеет Edit/Sculpt.
-        # Временно выключаем его; после следующего срабатывания он сам
-        # остановится (перезапуск таймера проверяет этот флаг).
-        fprefs.use_auto_save_temporary_files = False
-        _AUTOSAVE_OWN = True
     except Exception:
         pass
-    try:
-        if _autosave_on_save not in bpy.app.handlers.save_post:
-            bpy.app.handlers.save_post.append(_autosave_on_save)
-        if _autosave_on_load not in bpy.app.handlers.load_post:
-            bpy.app.handlers.load_post.append(_autosave_on_load)
-        if _autosave_mark_dirty not in bpy.app.handlers.depsgraph_update_post:
-            bpy.app.handlers.depsgraph_update_post.append(_autosave_mark_dirty)
-        if _autosave_mark_dirty not in bpy.app.handlers.undo_post:
-            bpy.app.handlers.undo_post.append(_autosave_mark_dirty)
-    except Exception:
-        pass
-    try:
-        if not bpy.app.timers.is_registered(_autosave_tick):
-            bpy.app.timers.register(_autosave_tick, first_interval=20.0, persistent=True)
-    except Exception as ex:
-        print("Brekhilda autosave timer failed:", ex)
-
-
-def _autosave_unregister():
-    try:
-        if bpy.app.timers.is_registered(_autosave_tick):
-            bpy.app.timers.unregister(_autosave_tick)
-    except Exception:
-        pass
-    try:
-        if _autosave_on_save in bpy.app.handlers.save_post:
-            bpy.app.handlers.save_post.remove(_autosave_on_save)
-        if _autosave_on_load in bpy.app.handlers.load_post:
-            bpy.app.handlers.load_post.remove(_autosave_on_load)
-        if _autosave_mark_dirty in bpy.app.handlers.depsgraph_update_post:
-            bpy.app.handlers.depsgraph_update_post.remove(_autosave_mark_dirty)
-        if _autosave_mark_dirty in bpy.app.handlers.undo_post:
-            bpy.app.handlers.undo_post.remove(_autosave_mark_dirty)
-    except Exception:
-        pass
-    try:
-        if _AUTOSAVE_OWN and _AUTOSAVE_NATIVE_PREF is not None:
-            bpy.context.preferences.filepaths.use_auto_save_temporary_files = bool(
-                _AUTOSAVE_NATIVE_PREF)
-    except Exception:
-        pass
+    return None
 
 
 def register():
@@ -10252,18 +10125,19 @@ def register():
     try:
         if not bpy.app.timers.is_registered(_init_layout):
             bpy.app.timers.register(_init_layout, first_interval=0.3)
-        if not bpy.app.timers.is_registered(_swatch_watch):
-            bpy.app.timers.register(_swatch_watch, first_interval=5.0)
-        if not bpy.app.timers.is_registered(_restore_hidden):
-            bpy.app.timers.register(_restore_hidden, first_interval=1.5)
     except Exception:
         pass
-    _autosave_register()
+    _restore_native_autosave()
+    if _NATIVE_AUTOSAVE_NEEDS_INIT:
+        try:
+            bpy.app.timers.register(_init_native_autosave_timer,
+                                    first_interval=2.0)
+        except Exception:
+            pass
 
 
 
 def unregister():
-    _autosave_unregister()
     try:
         _state_save()
     except Exception:
@@ -10271,7 +10145,7 @@ def unregister():
     # Превью-иконки не удаляем: при Reload Scripts UI может ещё держать их id.
     _stop_analysis_tick()
     _restore_all_hidden()
-    for fn in (_init_layout, _swatch_watch, _deferred_swatches, _restore_hidden, _quick_sync_timer):
+    for fn in (_init_layout, _deferred_swatches, _init_native_autosave_timer):
         try:
             if bpy.app.timers.is_registered(fn):
                 bpy.app.timers.unregister(fn)

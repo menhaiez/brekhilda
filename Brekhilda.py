@@ -5422,11 +5422,20 @@ def _restore_hidden():
             return None
         prefs = addon.preferences
         raw = prefs.hidden_tabs
+        changed = False
         for cat in (json.loads(raw) if raw else []):
-            _hide_tab(str(cat), prefs, persist=False)
-        for win in bpy.context.window_manager.windows:
-            for area in win.screen.areas:
-                area.tag_redraw()
+            cat = str(cat)
+            was_hidden = cat in _HIDDEN_TABS
+            _hide_tab(cat, prefs, persist=False)
+            if not was_hidden and cat in _HIDDEN_TABS:
+                changed = True
+        # Раньше здесь каждые 1.5 с принудительно перерисовывались все окна —
+        # на тяжёлой сцене это давало постоянные подлагивания. Теперь
+        # перерисовываем только если реально что-то скрыли.
+        if changed:
+            for win in bpy.context.window_manager.windows:
+                for area in win.screen.areas:
+                    area.tag_redraw()
     except Exception:
         pass
     return None
@@ -9666,6 +9675,9 @@ def _quick_refresh_keymap():
 
 _AUTOSAVE_LAST = 0.0
 _AUTOSAVE_BUSY = False
+_AUTOSAVE_DIRTY = False
+_AUTOSAVE_OWN = False
+_AUTOSAVE_NATIVE_PREF = None
 
 
 def _autosave_filepath():
@@ -9683,36 +9695,62 @@ def _autosave_filepath():
         return ""
 
 
+def _autosave_mark_dirty(*args):
+    """bpy.data.is_dirty в 5.3 не обновляется из таймеров/скриптов, поэтому
+    отдельно запоминаем, что в сцене были изменения."""
+    global _AUTOSAVE_DIRTY
+    if not _AUTOSAVE_BUSY:
+        _AUTOSAVE_DIRTY = True
+
+
 def _autosave_on_save(*args):
-    global _AUTOSAVE_LAST
+    global _AUTOSAVE_LAST, _AUTOSAVE_DIRTY
     _AUTOSAVE_LAST = time.monotonic()
+    _AUTOSAVE_DIRTY = False
+
+
+def _autosave_on_load(*args):
+    global _AUTOSAVE_LAST, _AUTOSAVE_DIRTY
+    _AUTOSAVE_LAST = time.monotonic()
+    _AUTOSAVE_DIRTY = False
 
 
 def _autosave_tick():
-    """Страховка к штатному auto-save.
+    """Страховка auto-save в обход штатного таймера.
 
-    В Blender 5.3 штатный auto-save не пишется в Edit/Sculpt и может
-    пропускаться в других режимах. Если штатный файл за последний интервал
-    не обновлялся, пишем его сами через wm.save_auto_save().
+    Штатный auto-save в 5.3 не пишется в Edit/Sculpt и всегда сжимает файл
+    (на тяжёлой сцене это большая пауза). Поэтому на время работы аддона
+    штатный таймер отключается, а мы пишем тот же autosave-файл через
+    wm.save_auto_save() — но в тяжёлой сцене реже, чтобы не подвешивать UI.
     """
-    global _AUTOSAVE_LAST, _AUTOSAVE_BUSY
+    global _AUTOSAVE_LAST, _AUTOSAVE_BUSY, _AUTOSAVE_DIRTY
     try:
-        if bpy.app.background or _AUTOSAVE_BUSY or not bpy.data.is_dirty:
+        if bpy.app.background or _AUTOSAVE_BUSY or not _AUTOSAVE_OWN:
+            return 20.0
+        if not (_AUTOSAVE_DIRTY or bpy.data.is_dirty):
             return 20.0
         fprefs = bpy.context.preferences.filepaths
-        if not getattr(fprefs, "use_auto_save_temporary_files", True):
-            return 20.0
         minutes = int(getattr(fprefs, "auto_save_time", 2) or 2)
         interval = max(60, minutes * 60 + 10)
+        p = _autosave_filepath()
+        # Для тяжёлой сцены (>150 МБ autosave) сжатие и запись занимают
+        # заметное время. Если пользователь не просил 1 минуту, пишем реже:
+        # 4 минуты вместо 2. Ручной Ctrl+S работает как обычно.
+        try:
+            if minutes >= 2 and p and os.path.exists(p) and os.path.getsize(p) > 150 * 1024 * 1024:
+                interval = max(interval, 240)
+        except Exception:
+            pass
         now = time.monotonic()
         if now - _AUTOSAVE_LAST < interval:
             return 20.0
-        # Если штатный auto-save уже записал свежий файл — не дублируем.
+        # Если штатный таймер ещё успел записать свежий сжатый файл до
+        # остановки — не дублируем тяжёлую запись.
         try:
-            p = _autosave_filepath()
-            if p and os.path.exists(p):
-                age = time.time() - os.path.getmtime(p)
-                if 0 <= age < interval:
+            p0 = _autosave_filepath()
+            if p0 and os.path.exists(p0):
+                age = time.time() - os.path.getmtime(p0)
+                if 0 <= age < 60:
                     _AUTOSAVE_LAST = now
                     return 20.0
         except Exception:
@@ -9721,7 +9759,8 @@ def _autosave_tick():
         _AUTOSAVE_BUSY = True
         try:
             bpy.ops.wm.save_auto_save()
-            print("Brekhilda: autosave written", _autosave_filepath())
+            _AUTOSAVE_DIRTY = False
+            print("Brekhilda: autosave written", p)
         finally:
             _AUTOSAVE_BUSY = False
     except Exception as ex:
@@ -9730,11 +9769,32 @@ def _autosave_tick():
 
 
 def _autosave_register():
-    global _AUTOSAVE_LAST
+    global _AUTOSAVE_LAST, _AUTOSAVE_DIRTY, _AUTOSAVE_OWN, _AUTOSAVE_NATIVE_PREF
     _AUTOSAVE_LAST = time.monotonic()
+    # is_dirty из таймера/скрипта в 5.3 может быть false даже при звёздочке
+    # в заголовке; один страховочный снимок после регистрации не помешает.
+    _AUTOSAVE_DIRTY = True
+    _AUTOSAVE_OWN = False
+    _AUTOSAVE_NATIVE_PREF = None
+    try:
+        fprefs = bpy.context.preferences.filepaths
+        _AUTOSAVE_NATIVE_PREF = bool(fprefs.use_auto_save_temporary_files)
+        # Штатный таймер пишет сжатый autosave и не умеет Edit/Sculpt.
+        # Временно выключаем его; после следующего срабатывания он сам
+        # остановится (перезапуск таймера проверяет этот флаг).
+        fprefs.use_auto_save_temporary_files = False
+        _AUTOSAVE_OWN = True
+    except Exception:
+        pass
     try:
         if _autosave_on_save not in bpy.app.handlers.save_post:
             bpy.app.handlers.save_post.append(_autosave_on_save)
+        if _autosave_on_load not in bpy.app.handlers.load_post:
+            bpy.app.handlers.load_post.append(_autosave_on_load)
+        if _autosave_mark_dirty not in bpy.app.handlers.depsgraph_update_post:
+            bpy.app.handlers.depsgraph_update_post.append(_autosave_mark_dirty)
+        if _autosave_mark_dirty not in bpy.app.handlers.undo_post:
+            bpy.app.handlers.undo_post.append(_autosave_mark_dirty)
     except Exception:
         pass
     try:
@@ -9753,6 +9813,18 @@ def _autosave_unregister():
     try:
         if _autosave_on_save in bpy.app.handlers.save_post:
             bpy.app.handlers.save_post.remove(_autosave_on_save)
+        if _autosave_on_load in bpy.app.handlers.load_post:
+            bpy.app.handlers.load_post.remove(_autosave_on_load)
+        if _autosave_mark_dirty in bpy.app.handlers.depsgraph_update_post:
+            bpy.app.handlers.depsgraph_update_post.remove(_autosave_mark_dirty)
+        if _autosave_mark_dirty in bpy.app.handlers.undo_post:
+            bpy.app.handlers.undo_post.remove(_autosave_mark_dirty)
+    except Exception:
+        pass
+    try:
+        if _AUTOSAVE_OWN and _AUTOSAVE_NATIVE_PREF is not None:
+            bpy.context.preferences.filepaths.use_auto_save_temporary_files = bool(
+                _AUTOSAVE_NATIVE_PREF)
     except Exception:
         pass
 

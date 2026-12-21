@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.37",
+    "name": "Brekhilda 0.9.38",
     "author": "Menhaiez",
-    "version": (0, 9, 37),
+    "version": (0, 9, 38),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -4816,9 +4816,13 @@ _ITEM_HINTS = {
         "Active object's scale (X/Y/Z)."),
     'modifiers': (
         "Показывает, остались ли у активного объекта неприменённые модификаторы. "
-        "Галочка — стек пуст, красный значок — модификаторы ещё не применены.",
+        "Галочка — стек пуст, красный значок — модификаторы ещё не применены. "
+        "Кнопки ниже применяют весь стек и переносят начало координат (пивот) "
+        "меша в центр масс геометрии.",
         "Shows whether the active object still has unapplied modifiers. "
-        "Checkmark — stack is empty, red icon — modifiers have not been applied yet."),
+        "Checkmark — stack is empty, red icon — modifiers have not been applied yet. "
+        "The buttons below apply the whole stack and move the mesh origin (pivot) "
+        "to the geometry center of mass."),
 }
 
 
@@ -5578,15 +5582,170 @@ def _draw_modifiers(box, s, context, params, prefs):
     row = box.row(align=True)
     if not modifiers:
         row.label(text=_t(prefs, "Применены", "Applied"), icon='CHECKMARK')
+    else:
+        row.alert = True
+        row.label(
+            text=_t(prefs, "Не применены: %d" % len(modifiers),
+                    "Not applied: %d" % len(modifiers)),
+            icon='ERROR')
+        col = box.column(align=True)
+        for modifier in modifiers:
+            col.label(text=modifier.name, icon='MODIFIER')
+    if getattr(obj, "type", None) != 'MESH':
         return
-    row.alert = True
-    row.label(
-        text=_t(prefs, "Не применены: %d" % len(modifiers),
-                "Not applied: %d" % len(modifiers)),
-        icon='ERROR')
-    col = box.column(align=True)
-    for modifier in modifiers:
-        col.label(text=modifier.name, icon='MODIFIER')
+    actions = box.column(align=True)
+    apply_row = actions.row(align=True)
+    apply_row.enabled = bool(modifiers)
+    apply_row.operator("draft.apply_all_modifiers",
+                       text=_t(prefs, "Применить всё", "Apply all"),
+                       icon='CHECKMARK')
+    actions.operator("draft.origin_to_mass",
+                     text=_t(prefs, "Пивот → центр масс",
+                             "Pivot → center of mass"),
+                     icon='OBJECT_ORIGIN')
+
+
+class DRAFT_OT_apply_all_modifiers(Operator):
+    bl_idname = "draft.apply_all_modifiers"
+    bl_label = "Применить всё"
+    bl_description = ("Применить все модификаторы активного меша по порядку стека")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        obj = _mesh_target(self, context)
+        if obj is None:
+            return {'CANCELLED'}
+        names = [modifier.name for modifier in obj.modifiers]
+        if not names:
+            self.report({'INFO'}, "Модификаторов нет — применять нечего")
+            return {'CANCELLED'}
+        mode = obj.mode
+        sel_save = list(context.selected_objects)
+        act_save = context.view_layer.objects.active
+        was_selected = obj in sel_save
+        applied = 0
+        error = None
+        try:
+            if mode != 'OBJECT':
+                bpy.ops.object.mode_set(mode='OBJECT')
+            bpy.ops.object.select_all(action='DESELECT')
+            obj.select_set(True)
+            context.view_layer.objects.active = obj
+            for name in names:
+                if name not in obj.modifiers:
+                    continue
+                try:
+                    result = bpy.ops.object.modifier_apply(modifier=name)
+                except Exception as ex:
+                    error = "«%s»: %s" % (name, ex)
+                    break
+                if 'FINISHED' not in result:
+                    error = "«%s»: оператор вернул %s" % (name, sorted(result))
+                    break
+                applied += 1
+        except Exception as ex:
+            error = str(ex)
+        finally:
+            if not was_selected:
+                try:
+                    obj.select_set(False)
+                except Exception:
+                    pass
+            for other in sel_save:
+                try:
+                    other.select_set(True)
+                except Exception:
+                    pass
+            try:
+                context.view_layer.objects.active = act_save
+            except Exception:
+                pass
+            if mode != 'OBJECT':
+                try:
+                    bpy.ops.object.mode_set(mode=mode)
+                except Exception:
+                    pass
+        total = len(names)
+        if error:
+            self.report({'ERROR'}, "Применено %d из %d. Не удалось: %s"
+                        % (applied, total, error))
+            return {'FINISHED'} if applied else {'CANCELLED'}
+        self.report({'INFO'}, "Применено модификаторов: %d" % applied)
+        return {'FINISHED'}
+
+
+class DRAFT_OT_origin_to_mass(Operator):
+    bl_idname = "draft.origin_to_mass"
+    bl_label = "Пивот → центр масс"
+    bl_description = ("Перенести начало координат (пивот) активного меша в центр масс "
+                      "геометрии: сначала по объёму, при невозможности — по площади поверхности")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        obj = _mesh_target(self, context)
+        if obj is None:
+            return {'CANCELLED'}
+        mesh = obj.data
+        if not len(mesh.vertices) or not len(mesh.polygons):
+            self.report({'ERROR'}, "В меше нет геометрии для расчёта центра масс")
+            return {'CANCELLED'}
+        mode = obj.mode
+        sel_save = list(context.selected_objects)
+        act_save = context.view_layer.objects.active
+        was_selected = obj in sel_save
+        used = ""
+        errors = []
+        try:
+            if mode != 'OBJECT':
+                bpy.ops.object.mode_set(mode='OBJECT')
+            bpy.ops.object.select_all(action='DESELECT')
+            obj.select_set(True)
+            context.view_layer.objects.active = obj
+            for kind, label in (
+                    ('ORIGIN_CENTER_OF_VOLUME', "по объёму"),
+                    ('ORIGIN_CENTER_OF_MASS', "по площади поверхности")):
+                try:
+                    result = bpy.ops.object.origin_set(type=kind, center='MEDIAN')
+                except Exception as ex:
+                    errors.append("%s: %s" % (label, ex))
+                    continue
+                if 'FINISHED' not in result:
+                    errors.append("%s: %s" % (label, sorted(result)))
+                    continue
+                location = [float(value) for value in obj.location]
+                if not all(math.isfinite(value) for value in location):
+                    errors.append("%s: получена нечисловая координата" % label)
+                    continue
+                used = label
+                break
+        except Exception as ex:
+            errors.append(str(ex))
+        finally:
+            if not was_selected:
+                try:
+                    obj.select_set(False)
+                except Exception:
+                    pass
+            for other in sel_save:
+                try:
+                    other.select_set(True)
+                except Exception:
+                    pass
+            try:
+                context.view_layer.objects.active = act_save
+            except Exception:
+                pass
+            if mode != 'OBJECT':
+                try:
+                    bpy.ops.object.mode_set(mode=mode)
+                except Exception:
+                    pass
+        if not used:
+            self.report({'ERROR'}, "Не удалось перенести пивот в центр масс: %s"
+                        % "; ".join(errors))
+            return {'CANCELLED'}
+        self.report({'INFO'}, "Пивот перенесён в центр масс (%s)." % used)
+        return {'FINISHED'}
 
 
 _HIDDEN_TABS = {}
@@ -8911,7 +9070,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.37")
+        self.layout.label(text="Brekhilda 0.9.38")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)
@@ -10220,6 +10379,8 @@ _classes = (
     DRAFT_OT_skirt_rebuild,
     DRAFT_OT_remesh_target,
     DRAFT_OT_print3d_hollow,
+    DRAFT_OT_apply_all_modifiers,
+    DRAFT_OT_origin_to_mass,
     DRAFT_OT_simplify,
     DRAFT_OT_smooth_red,
     DRAFT_OT_mn_settings,

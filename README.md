@@ -3,7 +3,7 @@
 **Blender-аддон, который начинался как heightfield-фаска для 3-осевой фрезеровки, а вырос в набор инструментов для подготовки моделей к 3D-печати, молдам и лазерной гравировке.**
 
 ![Blender](https://img.shields.io/badge/Blender-4.2%2B%20%7C%205.2%20%7C%205.3-orange)
-![Version](https://img.shields.io/badge/version-0.9.37-blue)
+![Version](https://img.shields.io/badge/version-0.9.38-blue)
 ![Status](https://img.shields.io/badge/status-beta-yellow)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
@@ -14,6 +14,14 @@
 Ребята, получился, как мне кажется, интересный аддон с удобной кастомизацией: модули можно **включать и отключать под себя**, скрывать и показывать их настройки, раскладывать по своим вкладкам, настраивать N-панель и Q-меню. Есть модули, которые упрощают ориентацию среди множества моделей в сцене благодаря покраске, модуль размеров, лазерная гравировка и многое другое.
 
 > **Если ты что-то добавишь, найдёшь баг или придумаешь, как сделать лучше — делись наработками и идеями.** Мне важно, чтобы аддон рос не только моими руками. Лучшие идеи и модули будут вливаться в Brekhilda; пиши в Issues, присылай Pull Request или просто рассказывай, как ты используешь аддон.
+
+---
+
+## Что нового в 0.9.38
+
+- В модуле **«Модификаторы»** появились две кнопки: **«Применить всё»** и **«Пивот → центр масс»**.
+- **«Применить всё»** применяет все модификаторы активного меша по порядку стека; если модификаторов нет, кнопка неактивна.
+- **«Пивот → центр масс»** переносит начало координат (пивот) активного меша в центр масс геометрии — сначала расчёт по объёму, при невозможности по площади поверхности. Геометрия при этом остаётся на месте в сцене.
 
 ---
 
@@ -116,7 +124,9 @@
 
 - Модуль **«Модификаторы»** показывает, остались ли у активного объекта неприменённые модификаторы.
 - Стек пуст — галочка **«Применены»**. Есть модификаторы — красное предупреждение **«Не применены: N»** и список их имён.
-- Модуль только информирует и ничего не применяет сам. Чтобы изменить меш, нажмите **«Применить»** в стеке модификаторов (например, после Hollow).
+- Кнопка **«Применить всё»** применяет все модификаторы активного меша по порядку стека. Если стек пуст, кнопка неактивна.
+- Кнопка **«Пивот → центр масс»** переносит начало координат (пивот) активного меша в центр масс геометрии: сначала расчёт по объёму, при невозможности — по площади поверхности. Положение геометрии в сцене не меняется.
+- Отдельные модификаторы по-прежнему можно применить вручную в стеке (например, Hollow).
 
 ### Q-меню
 
@@ -201,7 +211,7 @@
 
 1. **Blender 4.2+** (проверено на 5.2.2 LTS, 5.3.0 и 5.3.1).
 2. `Edit → Preferences → Add-ons → Install from Disk…`
-3. Выбрать `Brekhilda.py` из репозитория или архив `Brekhilda_0.9.37.zip`.
+3. Выбрать `Brekhilda.py` из репозитория или архив `Brekhilda_0.9.38.zip`.
 4. Включить **Brekhilda**.
 5. В 3D-окне нажать **N** → вкладка **Brekhilda**.
 
@@ -253,4 +263,4 @@ Brekhilda — это не «сделал и забыл». Я **пользуюс�
 
 ### English (short)
 
-**Brekhilda** is a Blender add-on that started as a heightfield draft-angle tool for 3-axis CNC milling and grew into a modular toolkit for 3D printing, mold making and laser engraving. Modules can be enabled or disabled, arranged into custom tabs, hidden or shown, and the Q menu is customizable. Version 0.9.37 adds independent **Position / Rotation / Scale** modules for the active object, a **Modifiers** status module (a checkmark when the stack is empty, a warning with modifier names otherwise), and a per-module **No title** setting that hides a block's header row. The add-on interface supports **Russian and English**; unfinished parts are marked as **(Beta)** — dimension lines, laser engraving (Along line), and Rename (auto-classification/learning is still in progress; manual mode is recommended). Built and tested on Blender 5.2.2 LTS and 5.3.x; GPL-3.0.
+**Brekhilda** is a Blender add-on that started as a heightfield draft-angle tool for 3-axis CNC milling and grew into a modular toolkit for 3D printing, mold making and laser engraving. Modules can be enabled or disabled, arranged into custom tabs, hidden or shown, and the Q menu is customizable. Version 0.9.37 added independent **Position / Rotation / Scale** modules for the active object, a **Modifiers** status module (a checkmark when the stack is empty, a warning with modifier names otherwise), and a per-module **No title** setting that hides a block's header row. Version 0.9.38 adds **Apply all** and **Pivot → center of mass** buttons to the Modifiers module. The add-on interface supports **Russian and English**; unfinished parts are marked as **(Beta)** — dimension lines, laser engraving (Along line), and Rename (auto-classification/learning is still in progress; manual mode is recommended). Built and tested on Blender 5.2.2 LTS and 5.3.x; GPL-3.0.

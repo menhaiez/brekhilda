@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.39",
+    "name": "Brekhilda 0.9.40",
     "author": "Menhaiez",
-    "version": (0, 9, 39),
+    "version": (0, 9, 40),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -4815,16 +4815,16 @@ _ITEM_HINTS = {
         "Масштаб активного объекта (X/Y/Z).",
         "Active object's scale (X/Y/Z)."),
     'modifiers': (
-        "Показывает, остались ли у активного объекта неприменённые модификаторы "
-        "и трансформации (поворот, масштаб). Галочка — всё применено, красный "
-        "значок — есть что применить. Кнопки ниже применяют модификаторы, "
-        "применяют поворот и масштаб, а также переносят начало координат "
-        "(пивот) меша в центр масс геометрии.",
-        "Shows whether the active object still has unapplied modifiers and "
-        "transforms (rotation, scale). A checkmark means everything is applied; "
-        "a red icon means there is something to apply. The buttons below apply "
-        "modifiers, apply rotation and scale, and move the mesh origin (pivot) "
-        "to the geometry center of mass."),
+        "Показывает, остались ли у выделенных мешей неприменённые модификаторы "
+        "и трансформации (поворот, масштаб). Статус общий по всем выделенным "
+        "мешам. Кнопки ниже применяют модификаторы, применяют поворот и масштаб "
+        "у каждого выделенного меша по отдельности, а также переносят начало "
+        "координат (пивот) каждого меша в центр масс его геометрии.",
+        "Shows whether the selected meshes still have unapplied modifiers or "
+        "transforms (rotation, scale); the status covers the whole selection. "
+        "The buttons below apply modifiers, apply rotation and scale to each "
+        "selected mesh individually, and move each mesh origin (pivot) to its "
+        "own geometry center of mass."),
 }
 
 
@@ -5575,6 +5575,43 @@ def _draw_scale(box, s, context, params, prefs):
     _draw_axis_fields(box, obj, "scale", ("X", "Y", "Z"))
 
 
+def _selected_mesh_objects(context):
+    """Выделенные меши; если списка выделения нет — активный меш."""
+    objects = []
+    seen = set()
+    for obj in list(getattr(context, "selected_objects", None) or []):
+        if getattr(obj, "type", None) == 'MESH' and obj not in seen:
+            seen.add(obj)
+            objects.append(obj)
+    if not objects:
+        active = getattr(context, "active_object", None)
+        if active is not None and getattr(active, "type", None) == 'MESH':
+            objects.append(active)
+    return objects
+
+
+def _restore_object_selection(context, selected, active, mode):
+    """Вернуть исходные выделение, активный объект и режим после пакетной операции."""
+    try:
+        bpy.ops.object.select_all(action='DESELECT')
+    except Exception:
+        pass
+    for item in selected:
+        try:
+            item.select_set(True)
+        except Exception:
+            pass
+    try:
+        context.view_layer.objects.active = active
+    except Exception:
+        pass
+    if mode != 'OBJECT':
+        try:
+            bpy.ops.object.mode_set(mode=mode)
+        except Exception:
+            pass
+
+
 def _unapplied_transform_parts(obj):
     """Вернуть неприменённые трансформации объекта: 'scale' и/или 'rotation'.
 
@@ -5618,51 +5655,84 @@ def _transform_parts_text(parts, prefs):
 
 
 def _draw_modifiers(box, s, context, params, prefs):
-    obj = getattr(context, "active_object", None)
-    if obj is None or not hasattr(obj, "modifiers"):
+    targets = _selected_mesh_objects(context)
+    if not targets:
         _draw_no_active_object(box, prefs)
         return
-    modifiers = list(obj.modifiers)
-    transforms = _unapplied_transform_parts(obj)
-    if modifiers:
+    many = len(targets) > 1
+    mod_items = [(obj, modifier) for obj in targets for modifier in obj.modifiers]
+    trans_items = []
+    for obj in targets:
+        parts = _unapplied_transform_parts(obj)
+        if parts:
+            trans_items.append((obj, parts))
+
+    if mod_items:
         row = box.row(align=True)
         row.alert = True
-        row.label(
-            text=_t(prefs, "Модификаторы не применены: %d" % len(modifiers),
-                    "Modifiers not applied: %d" % len(modifiers)),
-            icon='ERROR')
+        if many:
+            affected = sum(1 for obj in targets if len(obj.modifiers))
+            label = _t(prefs, "Модификаторы не применены: %d (об. %d)"
+                       % (len(mod_items), affected),
+                       "Modifiers not applied: %d (%d obj.)"
+                       % (len(mod_items), affected))
+        else:
+            label = _t(prefs, "Модификаторы не применены: %d" % len(mod_items),
+                       "Modifiers not applied: %d" % len(mod_items))
+        row.label(text=label, icon='ERROR')
         col = box.column(align=True)
-        for modifier in modifiers:
-            col.label(text=modifier.name, icon='MODIFIER')
+        shown = mod_items if not many or len(mod_items) <= 8 else mod_items[:8]
+        for obj, modifier in shown:
+            col.label(text=modifier.name if not many else "%s · %s" % (obj.name, modifier.name),
+                      icon='MODIFIER')
+        remaining = len(mod_items) - len(shown)
+        if remaining > 0:
+            col.label(text=_t(prefs, "… и ещё %d" % remaining,
+                              "… and %d more" % remaining))
     else:
         row = box.row(align=True)
         row.label(text=_t(prefs, "Модификаторы применены", "Modifiers applied"),
                   icon='CHECKMARK')
-    if transforms:
+
+    if trans_items:
         trow = box.row(align=True)
         trow.alert = True
-        trow.label(text=_t(prefs, "Трансформации не применены", "Transforms not applied"),
-                   icon='ERROR')
-        tcol = box.column(align=True)
-        for part in transforms:
-            tcol.label(
-                text=_t(prefs, "масштаб", "scale") if part == "scale"
-                else _t(prefs, "поворот", "rotation"))
+        if many:
+            trow.label(
+                text=_t(prefs, "Трансформации не применены (%d из %d)"
+                        % (len(trans_items), len(targets)),
+                        "Transforms not applied (%d of %d)"
+                        % (len(trans_items), len(targets))),
+                icon='ERROR')
+            tcol = box.column(align=True)
+            shown = trans_items[:8]
+            for obj, parts in shown:
+                tcol.label(text="%s: %s" % (obj.name, _transform_parts_text(parts, prefs)))
+            remaining = len(trans_items) - len(shown)
+            if remaining > 0:
+                tcol.label(text=_t(prefs, "… и ещё %d" % remaining,
+                                   "… and %d more" % remaining))
+        else:
+            trow.label(text=_t(prefs, "Трансформации не применены", "Transforms not applied"),
+                       icon='ERROR')
+            tcol = box.column(align=True)
+            for part in trans_items[0][1]:
+                tcol.label(
+                    text=_t(prefs, "масштаб", "scale") if part == "scale"
+                    else _t(prefs, "поворот", "rotation"))
     else:
         trow = box.row(align=True)
         trow.label(text=_t(prefs, "Трансформации применены", "Transforms applied"),
                    icon='CHECKMARK')
-    if getattr(obj, "type", None) != 'MESH':
-        return
     actions = box.column(align=True)
     apply_modifiers_row = actions.row(align=True)
-    apply_modifiers_row.enabled = bool(modifiers)
+    apply_modifiers_row.enabled = bool(mod_items)
     apply_modifiers_row.operator("draft.apply_all_modifiers",
                                  text=_t(prefs, "Применить модификаторы",
                                          "Apply modifiers"),
                                  icon='CHECKMARK')
     apply_transforms_row = actions.row(align=True)
-    apply_transforms_row.enabled = bool(transforms)
+    apply_transforms_row.enabled = bool(trans_items)
     apply_transforms_row.operator("draft.apply_transforms",
                                   text=_t(prefs, "Применить трансформации",
                                           "Apply transforms"),
@@ -5676,67 +5746,49 @@ def _draw_modifiers(box, s, context, params, prefs):
 class DRAFT_OT_apply_all_modifiers(Operator):
     bl_idname = "draft.apply_all_modifiers"
     bl_label = "Применить модификаторы"
-    bl_description = ("Применить все модификаторы активного меша по порядку стека")
+    bl_description = ("Применить все модификаторы выделенных мешей по порядку стека")
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
-        obj = _mesh_target(self, context)
-        if obj is None:
-            return {'CANCELLED'}
-        names = [modifier.name for modifier in obj.modifiers]
-        if not names:
+        targets = [obj for obj in _selected_mesh_objects(context) if len(obj.modifiers)]
+        if not targets:
             self.report({'INFO'}, "Модификаторов нет — применять нечего")
             return {'CANCELLED'}
-        mode = obj.mode
-        sel_save = list(context.selected_objects)
+        sel_save = list(getattr(context, "selected_objects", None) or [])
         act_save = context.view_layer.objects.active
-        was_selected = obj in sel_save
+        mode = act_save.mode if act_save is not None else 'OBJECT'
         applied = 0
-        error = None
+        total = 0
+        errors = []
         try:
             if mode != 'OBJECT':
                 bpy.ops.object.mode_set(mode='OBJECT')
-            bpy.ops.object.select_all(action='DESELECT')
-            obj.select_set(True)
-            context.view_layer.objects.active = obj
-            for name in names:
-                if name not in obj.modifiers:
-                    continue
-                try:
-                    result = bpy.ops.object.modifier_apply(modifier=name)
-                except Exception as ex:
-                    error = "«%s»: %s" % (name, ex)
-                    break
-                if 'FINISHED' not in result:
-                    error = "«%s»: оператор вернул %s" % (name, sorted(result))
-                    break
-                applied += 1
+            for obj in targets:
+                names = [modifier.name for modifier in obj.modifiers]
+                total += len(names)
+                bpy.ops.object.select_all(action='DESELECT')
+                obj.select_set(True)
+                context.view_layer.objects.active = obj
+                for name in names:
+                    if name not in obj.modifiers:
+                        continue
+                    try:
+                        result = bpy.ops.object.modifier_apply(modifier=name)
+                    except Exception as ex:
+                        errors.append("%s → «%s»: %s" % (obj.name, name, ex))
+                        break
+                    if 'FINISHED' not in result:
+                        errors.append("%s → «%s»: оператор вернул %s"
+                                      % (obj.name, name, sorted(result)))
+                        break
+                    applied += 1
         except Exception as ex:
-            error = str(ex)
+            errors.append(str(ex))
         finally:
-            if not was_selected:
-                try:
-                    obj.select_set(False)
-                except Exception:
-                    pass
-            for other in sel_save:
-                try:
-                    other.select_set(True)
-                except Exception:
-                    pass
-            try:
-                context.view_layer.objects.active = act_save
-            except Exception:
-                pass
-            if mode != 'OBJECT':
-                try:
-                    bpy.ops.object.mode_set(mode=mode)
-                except Exception:
-                    pass
-        total = len(names)
-        if error:
-            self.report({'ERROR'}, "Применено %d из %d. Не удалось: %s"
-                        % (applied, total, error))
+            _restore_object_selection(context, sel_save, act_save, mode)
+        if errors:
+            self.report({'ERROR'}, "Применено %d из %d. Ошибки: %s"
+                        % (applied, total, "; ".join(errors[:2])))
             return {'FINISHED'} if applied else {'CANCELLED'}
         self.report({'INFO'}, "Применено модификаторов: %d" % applied)
         return {'FINISHED'}
@@ -5745,135 +5797,130 @@ class DRAFT_OT_apply_all_modifiers(Operator):
 class DRAFT_OT_apply_transforms(Operator):
     bl_idname = "draft.apply_transforms"
     bl_label = "Применить трансформации"
-    bl_description = ("Применить поворот и масштаб активного меша, не сбрасывая его положение")
+    bl_description = ("Применить поворот и масштаб каждого выделенного меша, "
+                      "не сбрасывая его положение")
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
-        obj = _mesh_target(self, context)
-        if obj is None:
-            return {'CANCELLED'}
-        parts = _unapplied_transform_parts(obj)
-        if not parts:
+        targets = []
+        for obj in _selected_mesh_objects(context):
+            parts = _unapplied_transform_parts(obj)
+            if parts:
+                targets.append((obj, parts))
+        if not targets:
             self.report({'INFO'}, "Неприменённых трансформаций нет")
             return {'CANCELLED'}
-        mode = obj.mode
-        sel_save = list(context.selected_objects)
+        sel_save = list(getattr(context, "selected_objects", None) or [])
         act_save = context.view_layer.objects.active
-        was_selected = obj in sel_save
-        error = None
+        mode = act_save.mode if act_save is not None else 'OBJECT'
+        done = 0
+        used_parts = set()
+        errors = []
         try:
             if mode != 'OBJECT':
                 bpy.ops.object.mode_set(mode='OBJECT')
-            bpy.ops.object.select_all(action='DESELECT')
-            obj.select_set(True)
-            context.view_layer.objects.active = obj
-            result = bpy.ops.object.transform_apply(
-                location=False,
-                rotation=('rotation' in parts),
-                scale=('scale' in parts))
-            if 'FINISHED' not in result:
-                error = "оператор вернул %s" % sorted(result)
+            for obj, parts in targets:
+                bpy.ops.object.select_all(action='DESELECT')
+                obj.select_set(True)
+                context.view_layer.objects.active = obj
+                try:
+                    result = bpy.ops.object.transform_apply(
+                        location=False,
+                        rotation=('rotation' in parts),
+                        scale=('scale' in parts))
+                except Exception as ex:
+                    errors.append("%s: %s" % (obj.name, ex))
+                    continue
+                if 'FINISHED' not in result:
+                    errors.append("%s: оператор вернул %s" % (obj.name, sorted(result)))
+                    continue
+                done += 1
+                used_parts.update(parts)
         except Exception as ex:
-            error = str(ex)
+            errors.append(str(ex))
         finally:
-            if not was_selected:
-                try:
-                    obj.select_set(False)
-                except Exception:
-                    pass
-            for other in sel_save:
-                try:
-                    other.select_set(True)
-                except Exception:
-                    pass
-            try:
-                context.view_layer.objects.active = act_save
-            except Exception:
-                pass
-            if mode != 'OBJECT':
-                try:
-                    bpy.ops.object.mode_set(mode=mode)
-                except Exception:
-                    pass
-        if error:
-            self.report({'ERROR'}, "Не удалось применить трансформации: %s" % error)
-            return {'CANCELLED'}
-        self.report({'INFO'}, "Применены трансформации: %s."
-                    % _transform_parts_text(parts, _prefs(context)))
+            _restore_object_selection(context, sel_save, act_save, mode)
+        if errors:
+            self.report({'ERROR'}, "Применено объектов: %d из %d. Ошибки: %s"
+                        % (done, len(targets), "; ".join(errors[:2])))
+            return {'FINISHED'} if done else {'CANCELLED'}
+        if len(targets) == 1:
+            message = "Применены трансформации: %s." % _transform_parts_text(
+                targets[0][1], _prefs(context))
+        else:
+            message = "Применены трансформации: объектов — %d (%s)." % (
+                done, _transform_parts_text(sorted(used_parts), _prefs(context)))
+        self.report({'INFO'}, message)
         return {'FINISHED'}
 
 
 class DRAFT_OT_origin_to_mass(Operator):
     bl_idname = "draft.origin_to_mass"
     bl_label = "Пивот → центр масс"
-    bl_description = ("Перенести начало координат (пивот) активного меша в центр масс "
-                      "геометрии: сначала по объёму, при невозможности — по площади поверхности")
+    bl_description = ("Перенести начало координат (пивот) каждого выделенного меша в центр "
+                      "масс геометрии: сначала по объёму, при невозможности — по площади поверхности")
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
-        obj = _mesh_target(self, context)
-        if obj is None:
+        targets = _selected_mesh_objects(context)
+        if not targets:
+            self.report({'ERROR'}, "Выделите меш-модель")
             return {'CANCELLED'}
-        mesh = obj.data
-        if not len(mesh.vertices) or not len(mesh.polygons):
-            self.report({'ERROR'}, "В меше нет геометрии для расчёта центра масс")
-            return {'CANCELLED'}
-        mode = obj.mode
-        sel_save = list(context.selected_objects)
+        sel_save = list(getattr(context, "selected_objects", None) or [])
         act_save = context.view_layer.objects.active
-        was_selected = obj in sel_save
-        used = ""
+        mode = act_save.mode if act_save is not None else 'OBJECT'
+        done = 0
+        used_labels = set()
         errors = []
         try:
             if mode != 'OBJECT':
                 bpy.ops.object.mode_set(mode='OBJECT')
-            bpy.ops.object.select_all(action='DESELECT')
-            obj.select_set(True)
-            context.view_layer.objects.active = obj
-            for kind, label in (
-                    ('ORIGIN_CENTER_OF_VOLUME', "по объёму"),
-                    ('ORIGIN_CENTER_OF_MASS', "по площади поверхности")):
-                try:
-                    result = bpy.ops.object.origin_set(type=kind, center='MEDIAN')
-                except Exception as ex:
-                    errors.append("%s: %s" % (label, ex))
+            for obj in targets:
+                mesh = obj.data
+                if not len(mesh.vertices) or not len(mesh.polygons):
+                    errors.append("%s: нет геометрии для расчёта" % obj.name)
                     continue
-                if 'FINISHED' not in result:
-                    errors.append("%s: %s" % (label, sorted(result)))
-                    continue
-                location = [float(value) for value in obj.location]
-                if not all(math.isfinite(value) for value in location):
-                    errors.append("%s: получена нечисловая координата" % label)
-                    continue
-                used = label
-                break
+                bpy.ops.object.select_all(action='DESELECT')
+                obj.select_set(True)
+                context.view_layer.objects.active = obj
+                object_errors = []
+                used = ""
+                for kind, label in (
+                        ('ORIGIN_CENTER_OF_VOLUME', "по объёму"),
+                        ('ORIGIN_CENTER_OF_MASS', "по площади поверхности")):
+                    try:
+                        result = bpy.ops.object.origin_set(type=kind, center='MEDIAN')
+                    except Exception as ex:
+                        object_errors.append("%s: %s" % (label, ex))
+                        continue
+                    if 'FINISHED' not in result:
+                        object_errors.append("%s: %s" % (label, sorted(result)))
+                        continue
+                    location = [float(value) for value in obj.location]
+                    if not all(math.isfinite(value) for value in location):
+                        object_errors.append("%s: получена нечисловая координата" % label)
+                        continue
+                    used = label
+                    break
+                if used:
+                    done += 1
+                    used_labels.add(used)
+                else:
+                    errors.append("%s: %s" % (
+                        obj.name, "; ".join(object_errors) or "неизвестная ошибка"))
         except Exception as ex:
             errors.append(str(ex))
         finally:
-            if not was_selected:
-                try:
-                    obj.select_set(False)
-                except Exception:
-                    pass
-            for other in sel_save:
-                try:
-                    other.select_set(True)
-                except Exception:
-                    pass
-            try:
-                context.view_layer.objects.active = act_save
-            except Exception:
-                pass
-            if mode != 'OBJECT':
-                try:
-                    bpy.ops.object.mode_set(mode=mode)
-                except Exception:
-                    pass
-        if not used:
-            self.report({'ERROR'}, "Не удалось перенести пивот в центр масс: %s"
-                        % "; ".join(errors))
-            return {'CANCELLED'}
-        self.report({'INFO'}, "Пивот перенесён в центр масс (%s)." % used)
+            _restore_object_selection(context, sel_save, act_save, mode)
+        if errors:
+            self.report({'ERROR'}, "Пивот перенесён: объектов — %d из %d. Ошибки: %s"
+                        % (done, len(targets), "; ".join(errors[:2])))
+            return {'FINISHED'} if done else {'CANCELLED'}
+        if done == 1 and len(targets) == 1:
+            self.report({'INFO'}, "Пивот перенесён в центр масс (%s)."
+                        % next(iter(used_labels)))
+        else:
+            self.report({'INFO'}, "Пивот перенесён в центр масс: объектов — %d." % done)
         return {'FINISHED'}
 
 
@@ -9199,7 +9246,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.39")
+        self.layout.label(text="Brekhilda 0.9.40")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)

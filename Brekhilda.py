@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.43",
+    "name": "Brekhilda 0.9.44",
     "author": "Menhaiez",
-    "version": (0, 9, 43),
+    "version": (0, 9, 44),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -4960,6 +4960,7 @@ class BrekkaPreferences(AddonPreferences):
     mold_classes_ready: BoolProperty(default=False)
     quick_crease_added: BoolProperty(default=False)
     quick_reload_added: BoolProperty(default=False)
+    area_keymap_healed: BoolProperty(default=False)
     qk_items: CollectionProperty(type=BrekkaQItem)
     qk_second_col: BoolProperty(name="Вторая колонка", default=True)
     qk_ui_ctx: StringProperty(default="mesh_edit")
@@ -5193,6 +5194,7 @@ def _init_layout():
             _ensure_tabs(addon.preferences)
             _refresh_info_descriptions(addon.preferences)
             _ensure_engrave_settings()
+            _heal_area_keymap(addon.preferences)
         # Однократно применяем скрытые вкладки при загрузке/старте.
         # Постоянного таймера и периодической перерисовки здесь больше нет.
         _restore_hidden()
@@ -9187,7 +9189,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.43")
+        self.layout.label(text="Brekhilda 0.9.44")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)
@@ -10800,6 +10802,61 @@ def _heal_sculpt_keymap():
         print("Brekhilda: восстановлена пользовательская карта Sculpt")
     except Exception as ex:
         print("Brekhilda Sculpt keymap heal failed:", ex)
+
+
+def _heal_area_keymap(prefs):
+    """Вернуть базовые привязки изменения областей, если обе выключены.
+
+    В профиле могут остаться выключенными screen.area_split и базовый
+    screen.area_move — тогда нельзя делить области и тянуть их границы.
+    Трогаем только случай, когда выключены обе привязки сразу, и только
+    один раз на профиль (area_keymap_healed).
+    """
+    try:
+        if prefs is None or getattr(prefs, "area_keymap_healed", False):
+            return False
+        if bpy.app.background:
+            return False
+        kcs = bpy.context.window_manager.keyconfigs
+        uk = getattr(kcs, "user", None)
+        if uk is None:
+            return False
+        km = uk.keymaps.get("Screen Editing")
+        if km is None:
+            return False
+        split_item = None
+        move_item = None
+        for kmi in km.keymap_items:
+            try:
+                if (kmi.idname == 'screen.area_split'
+                        and kmi.type == 'ACTIONZONE_AREA'
+                        and kmi.value == 'ANY'
+                        and not kmi.ctrl and not kmi.shift and not kmi.alt):
+                    split_item = kmi
+                elif (kmi.idname == 'screen.area_move'
+                        and kmi.type == 'LEFTMOUSE'
+                        and kmi.value == 'PRESS'
+                        and not kmi.ctrl and not kmi.shift and not kmi.alt):
+                    move_item = kmi
+            except Exception:
+                pass
+        if split_item is None or move_item is None:
+            return False
+        if split_item.active or move_item.active:
+            return False
+        split_item.active = True
+        move_item.active = True
+        kcs.update()
+        prefs.area_keymap_healed = True
+        try:
+            bpy.ops.wm.save_userpref()
+        except Exception:
+            pass
+        print("Brekhilda: восстановлены привязки изменения областей")
+        return True
+    except Exception as ex:
+        print("Brekhilda area keymap heal failed:", ex)
+    return False
 
 
 def register():

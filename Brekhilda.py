@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.38",
+    "name": "Brekhilda 0.9.39",
     "author": "Menhaiez",
-    "version": (0, 9, 38),
+    "version": (0, 9, 39),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -4815,13 +4815,15 @@ _ITEM_HINTS = {
         "Масштаб активного объекта (X/Y/Z).",
         "Active object's scale (X/Y/Z)."),
     'modifiers': (
-        "Показывает, остались ли у активного объекта неприменённые модификаторы. "
-        "Галочка — стек пуст, красный значок — модификаторы ещё не применены. "
-        "Кнопки ниже применяют весь стек и переносят начало координат (пивот) "
-        "меша в центр масс геометрии.",
-        "Shows whether the active object still has unapplied modifiers. "
-        "Checkmark — stack is empty, red icon — modifiers have not been applied yet. "
-        "The buttons below apply the whole stack and move the mesh origin (pivot) "
+        "Показывает, остались ли у активного объекта неприменённые модификаторы "
+        "и трансформации (поворот, масштаб). Галочка — всё применено, красный "
+        "значок — есть что применить. Кнопки ниже применяют модификаторы, "
+        "применяют поворот и масштаб, а также переносят начало координат "
+        "(пивот) меша в центр масс геометрии.",
+        "Shows whether the active object still has unapplied modifiers and "
+        "transforms (rotation, scale). A checkmark means everything is applied; "
+        "a red icon means there is something to apply. The buttons below apply "
+        "modifiers, apply rotation and scale, and move the mesh origin (pivot) "
         "to the geometry center of mass."),
 }
 
@@ -5573,32 +5575,98 @@ def _draw_scale(box, s, context, params, prefs):
     _draw_axis_fields(box, obj, "scale", ("X", "Y", "Z"))
 
 
+def _unapplied_transform_parts(obj):
+    """Вернуть неприменённые трансформации объекта: 'scale' и/или 'rotation'.
+
+    Положение (location) намеренно не считается: перенос объекта — это его
+    размещение в сцене, а не недособранная трансформация. «Применить
+    трансформации» меняет только поворот и масштаб, поэтому положение и
+    выставленный пивот не сбрасываются.
+    """
+    parts = []
+    try:
+        if any(abs(float(value) - 1.0) > 1e-6 for value in obj.scale):
+            parts.append("scale")
+    except Exception:
+        pass
+    try:
+        mode = getattr(obj, "rotation_mode", "XYZ")
+        if mode == "QUATERNION":
+            quat = obj.rotation_quaternion
+            if (abs(abs(float(quat[0])) - 1.0) > 1e-6 or
+                    any(abs(float(quat[i])) > 1e-6 for i in (1, 2, 3))):
+                parts.append("rotation")
+        elif mode == "AXIS_ANGLE":
+            angle = float(obj.rotation_axis_angle[0])
+            if abs(math.remainder(angle, 2.0 * math.pi)) > 1e-6:
+                parts.append("rotation")
+        else:
+            if any(abs(math.remainder(float(value), 2.0 * math.pi)) > 1e-6
+                   for value in obj.rotation_euler):
+                parts.append("rotation")
+    except Exception:
+        pass
+    return parts
+
+
+def _transform_parts_text(parts, prefs):
+    if "scale" in parts and "rotation" in parts:
+        return _t(prefs, "масштаб и поворот", "scale and rotation")
+    if "rotation" in parts:
+        return _t(prefs, "поворот", "rotation")
+    return _t(prefs, "масштаб", "scale")
+
+
 def _draw_modifiers(box, s, context, params, prefs):
     obj = getattr(context, "active_object", None)
     if obj is None or not hasattr(obj, "modifiers"):
         _draw_no_active_object(box, prefs)
         return
     modifiers = list(obj.modifiers)
-    row = box.row(align=True)
-    if not modifiers:
-        row.label(text=_t(prefs, "Применены", "Applied"), icon='CHECKMARK')
-    else:
+    transforms = _unapplied_transform_parts(obj)
+    if modifiers:
+        row = box.row(align=True)
         row.alert = True
         row.label(
-            text=_t(prefs, "Не применены: %d" % len(modifiers),
-                    "Not applied: %d" % len(modifiers)),
+            text=_t(prefs, "Модификаторы не применены: %d" % len(modifiers),
+                    "Modifiers not applied: %d" % len(modifiers)),
             icon='ERROR')
         col = box.column(align=True)
         for modifier in modifiers:
             col.label(text=modifier.name, icon='MODIFIER')
+    else:
+        row = box.row(align=True)
+        row.label(text=_t(prefs, "Модификаторы применены", "Modifiers applied"),
+                  icon='CHECKMARK')
+    if transforms:
+        trow = box.row(align=True)
+        trow.alert = True
+        trow.label(text=_t(prefs, "Трансформации не применены", "Transforms not applied"),
+                   icon='ERROR')
+        tcol = box.column(align=True)
+        for part in transforms:
+            tcol.label(
+                text=_t(prefs, "масштаб", "scale") if part == "scale"
+                else _t(prefs, "поворот", "rotation"))
+    else:
+        trow = box.row(align=True)
+        trow.label(text=_t(prefs, "Трансформации применены", "Transforms applied"),
+                   icon='CHECKMARK')
     if getattr(obj, "type", None) != 'MESH':
         return
     actions = box.column(align=True)
-    apply_row = actions.row(align=True)
-    apply_row.enabled = bool(modifiers)
-    apply_row.operator("draft.apply_all_modifiers",
-                       text=_t(prefs, "Применить всё", "Apply all"),
-                       icon='CHECKMARK')
+    apply_modifiers_row = actions.row(align=True)
+    apply_modifiers_row.enabled = bool(modifiers)
+    apply_modifiers_row.operator("draft.apply_all_modifiers",
+                                 text=_t(prefs, "Применить модификаторы",
+                                         "Apply modifiers"),
+                                 icon='CHECKMARK')
+    apply_transforms_row = actions.row(align=True)
+    apply_transforms_row.enabled = bool(transforms)
+    apply_transforms_row.operator("draft.apply_transforms",
+                                  text=_t(prefs, "Применить трансформации",
+                                          "Apply transforms"),
+                                  icon='ORIENTATION_GLOBAL')
     actions.operator("draft.origin_to_mass",
                      text=_t(prefs, "Пивот → центр масс",
                              "Pivot → center of mass"),
@@ -5607,7 +5675,7 @@ def _draw_modifiers(box, s, context, params, prefs):
 
 class DRAFT_OT_apply_all_modifiers(Operator):
     bl_idname = "draft.apply_all_modifiers"
-    bl_label = "Применить всё"
+    bl_label = "Применить модификаторы"
     bl_description = ("Применить все модификаторы активного меша по порядку стека")
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -5671,6 +5739,67 @@ class DRAFT_OT_apply_all_modifiers(Operator):
                         % (applied, total, error))
             return {'FINISHED'} if applied else {'CANCELLED'}
         self.report({'INFO'}, "Применено модификаторов: %d" % applied)
+        return {'FINISHED'}
+
+
+class DRAFT_OT_apply_transforms(Operator):
+    bl_idname = "draft.apply_transforms"
+    bl_label = "Применить трансформации"
+    bl_description = ("Применить поворот и масштаб активного меша, не сбрасывая его положение")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        obj = _mesh_target(self, context)
+        if obj is None:
+            return {'CANCELLED'}
+        parts = _unapplied_transform_parts(obj)
+        if not parts:
+            self.report({'INFO'}, "Неприменённых трансформаций нет")
+            return {'CANCELLED'}
+        mode = obj.mode
+        sel_save = list(context.selected_objects)
+        act_save = context.view_layer.objects.active
+        was_selected = obj in sel_save
+        error = None
+        try:
+            if mode != 'OBJECT':
+                bpy.ops.object.mode_set(mode='OBJECT')
+            bpy.ops.object.select_all(action='DESELECT')
+            obj.select_set(True)
+            context.view_layer.objects.active = obj
+            result = bpy.ops.object.transform_apply(
+                location=False,
+                rotation=('rotation' in parts),
+                scale=('scale' in parts))
+            if 'FINISHED' not in result:
+                error = "оператор вернул %s" % sorted(result)
+        except Exception as ex:
+            error = str(ex)
+        finally:
+            if not was_selected:
+                try:
+                    obj.select_set(False)
+                except Exception:
+                    pass
+            for other in sel_save:
+                try:
+                    other.select_set(True)
+                except Exception:
+                    pass
+            try:
+                context.view_layer.objects.active = act_save
+            except Exception:
+                pass
+            if mode != 'OBJECT':
+                try:
+                    bpy.ops.object.mode_set(mode=mode)
+                except Exception:
+                    pass
+        if error:
+            self.report({'ERROR'}, "Не удалось применить трансформации: %s" % error)
+            return {'CANCELLED'}
+        self.report({'INFO'}, "Применены трансформации: %s."
+                    % _transform_parts_text(parts, _prefs(context)))
         return {'FINISHED'}
 
 
@@ -9070,7 +9199,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.38")
+        self.layout.label(text="Brekhilda 0.9.39")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)
@@ -10380,6 +10509,7 @@ _classes = (
     DRAFT_OT_remesh_target,
     DRAFT_OT_print3d_hollow,
     DRAFT_OT_apply_all_modifiers,
+    DRAFT_OT_apply_transforms,
     DRAFT_OT_origin_to_mass,
     DRAFT_OT_simplify,
     DRAFT_OT_smooth_red,

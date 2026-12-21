@@ -3,7 +3,7 @@
 **Blender-аддон, который начинался как heightfield-фаска для 3-осевой фрезеровки, а вырос в набор инструментов для подготовки моделей к 3D-печати, молдам и лазерной гравировке.**
 
 ![Blender](https://img.shields.io/badge/Blender-4.2%2B%20%7C%205.2%20%7C%205.3-orange)
-![Version](https://img.shields.io/badge/version-0.9.44-blue)
+![Version](https://img.shields.io/badge/version-0.9.50-blue)
 ![Status](https://img.shields.io/badge/status-beta-yellow)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
@@ -14,6 +14,47 @@
 Ребята, получился, как мне кажется, интересный аддон с удобной кастомизацией: модули можно **включать и отключать под себя**, скрывать и показывать их настройки, раскладывать по своим вкладкам, настраивать N-панель и Q-меню. Есть модули, которые упрощают ориентацию среди множества моделей в сцене благодаря покраске, модуль размеров, лазерная гравировка и многое другое.
 
 > **Если ты что-то добавишь, найдёшь баг или придумаешь, как сделать лучше — делись наработками и идеями.** Мне важно, чтобы аддон рос не только моими руками. Лучшие идеи и модули будут вливаться в Brekhilda; пиши в Issues, присылай Pull Request или просто рассказывай, как ты используешь аддон.
+
+---
+
+## Что нового в 0.9.50
+
+- Режим **«Размерные линии (Beta)»** временно скрыт из модуля «Размеры»: галочки в настройках больше нет, и даже сохранённое значение `dim_axes=True` игнорируется. Код оставлен на будущее.
+- Обычные подписи размеров, объём, воск, гипс и проценты работают как прежде.
+
+---
+
+## Что нового в 0.9.49
+
+- В раскрытых настройках **«Размеров»** вместо одного коэффициента «Вода / гипс» теперь два поля: **«Гипс, % смеси»** и **«Вода, % смеси»**.
+- По умолчанию: гипс **62.5%**, вода **37.5%** — это те же примерно 0.6 части воды на 1 часть гипса. Поля связаны: если выставить гипс 65%, вода сама станет 35%; сумма всегда 100% по массе.
+- Формулы расчёта гипса и воды не изменились; для шкатулки 119.1 мл подпись остаётся `Гипс: 96.8 г + вода 58.1 мл`.
+
+---
+
+## Что нового в 0.9.48
+
+- **Размер текста подписей «Размеров» по умолчанию теперь 15 мм** вместо 5 мм.
+- В уже существующих сценах, где сохранено старое дефолтное значение 5 мм, аддон один раз поднимает его до 15 мм при загрузке. Если потом изменить значение вручную, оно больше не перезаписывается.
+
+---
+
+## Что нового в 0.9.47
+
+- В модуле **«Размеры»** появилась галочка **«Объём, воск и гипс»**. Если она включена, к подписи с Ш/Г/В добавляются объём полости, объём и масса воска, а также гипс с водой.
+- Объём считается по треугольникам меша с учётом масштаба объекта и модификаторов, в **мл**. Для полой шкатулки, если в сцене есть её сплошная внешняя копия, аддон автоматически берёт разность объёмов и пишет **«Объём полости»**. Для обычной сплошной модели выводится просто её объём.
+- Формулы: воск = объём × плотность воска; гипс = объём × плотность гипса / (1 + доля воды), вода = гипс × доля воды. По умолчанию: плотность соевого воска `0.90 г/мл`, плотность гипса `1.30 г/мл`, вода/гипс `0.60` по массе. Все коэффициенты меняются в раскрытых параметрах «Размеров».
+- В режиме размерных линий объём выводится отдельной текстовой меткой.
+
+---
+
+## Что нового в 0.9.46
+
+- **Штатный автосейв возвращён полностью.** Из аддона удалены остатки кода автосейва: он больше не включает галочку `Auto Save Temporary Files`, не вызывает `save_auto_save()` и не хранит собственных флагов автосейва. Автосейв теперь только от Blender.
+- **Восстановлены два стандартных шортката:** `NUMPAD_PERIOD` → `ui.view_item_focus` (фокус на выделенном) и `Ctrl+L` → `paint.vert_select_linked` (выделить связанное в Paint Vertex Selection). Починка одноразовая.
+- **Защита клавиш:** перед работой с Q-меню и картами `Window` / `Sculpt` аддон запоминает активные пользовательские привязки и после операции возвращает всё, что стало неактивным не намеренно. Собственные Q-привязки Brekhilda в эту проверку не входят.
+- При первом запуске сохраняется резервная копия профиля: `userpref.brekhilda-backup.blend` рядом с `userpref.blend` в папке `config` Blender.
+- Модуль «Модификаторы» и его три кнопки не менялись.
 
 ---
 
@@ -143,7 +184,7 @@
 
 - **Подписать размеры**: для выделенных моделей создаётся подпись `Size_<модель>` с габаритами (ширина / высота / глубина).
 - Размер текста, игнорирование ключа, подписи в геометрии.
-- **Размерные линии (Beta)**: линии по осям X/Y/Z и подписи в цвет оси. Функция ещё дорабатывается — поэтому у галочки стоит пометка **(Beta)**.
+- **Размерные линии (Beta) временно скрыты**: режим с линиями по осям X/Y/Z убран из настроек и принудительно отключён; обычные подписи размеров работают.
 - Подходит для быстрой ориентации в проекте и для передачи размеров в цех.
 
 ### Лазерная гравировка (Beta)
@@ -234,7 +275,7 @@
 
 ## Подсказки
 
-Наведи курсор на название функции в N-панели или в настройках аддона и подожди ~2 секунды — появится небольшое подробное описание: что делает функция и какие у неё ограничения. Это штатные подсказки Blender; они же объясняют, почему «Размерные линии», «Лазерная гравировка» и «Переименовать» помечены как Beta.
+Наведи курсор на название функции в N-панели или в настройках аддона и подожди ~2 секунды — появится небольшое подробное описание: что делает функция и какие у неё ограничения. Это штатные подсказки Blender; они же объясняют, почему «Лазерная гравировка» и «Переименовать» помечены как Beta.
 
 ---
 
@@ -242,7 +283,6 @@
 
 Честно: аддон в стадии **0.x**, и Beta здесь — не «плохой модуль», а «часть ещё не доведена». Сейчас пометка **(Beta)** стоит у:
 
-- **Размерные линии** (внутри блока «Размеры») — линии по осям и подписи к ним ещё дорабатываются; сами подписи размеров работают.
 - **Лазерная гравировка** — уверенно работает текст **между двумя линиями**; режим **«Вдоль линии»** ещё в разработке.
 - **Переименовать** — автоматическое определение и обучение переименованиям в разработке; обучение сейчас идёт через AI (меня). Для надёжности пользуйся ручным режимом: класс → «Переименовать выбранные».
 
@@ -254,7 +294,7 @@
 
 - **Ctrl+S** сохраняет проект штатно; для нового файла открывается диалог сохранения в основном окне.
 - После сохранения и после операций (например, Merge by Distance) появляется **штатная синяя плашка Blender** — аддон не подменяет её своей панелью.
-- **Автосохранение — только штатное, от Blender.** В Brekhilda нет своего автосейва, своего таймера и своей записи файлов: аддон не трогает галочку `Auto Save Temporary Files` (если прошлая версия её выключила — включает обратно).
+- **Автосохранение — только штатное, от Blender.** В Brekhilda нет своего автосейва, своего таймера и своей записи файлов; аддон больше не читает и не меняет галочку `Auto Save Temporary Files` — она полностью под контролем Blender.
 - В Blender 5.3 штатный auto-save **не пишется в Edit/Sculpt Mode** — это ограничение самого Blender; в Object Mode он работает. Если автосейв нужен именно в Edit/Sculpt — используй Blender 5.2.2 LTS или отключи `Global Undo` в настройках Blender.
 - **Тяжёлая сцена:** штатный автосейв сжимает и пишет файл целиком; на сцене в несколько сотен мегабайт это может давать паузу раз в интервал. Увеличь `Auto Save Time` (например, 5–10 минут) или сохраняйся `Ctrl+S`; это настройка Blender, не аддона.
 - При вылете: **File → Recover → Auto Save / Файл → Восстановить → Автосохранение** — бери самый свежий файл.
@@ -265,7 +305,7 @@
 
 1. **Blender 4.2+** (проверено на 5.2.2 LTS, 5.3.0 и 5.3.1).
 2. `Edit → Preferences → Add-ons → Install from Disk…`
-3. Выбрать `Brekhilda.py` из репозитория или архив `Brekhilda_0.9.44.zip`.
+3. Выбрать `Brekhilda.py` из репозитория или архив `Brekhilda_0.9.50.zip`.
 4. Включить **Brekhilda**.
 5. В 3D-окне нажать **N** → вкладка **Brekhilda**.
 
@@ -317,4 +357,4 @@ Brekhilda — это не «сделал и забыл». Я **пользуюс�
 
 ### English (short)
 
-**Brekhilda** is a Blender add-on that started as a heightfield draft-angle tool for 3-axis CNC milling and grew into a modular toolkit for 3D printing, mold making and laser engraving. Modules can be enabled or disabled, arranged into custom tabs, hidden or shown, and the Q menu is customizable. Version 0.9.37 added independent **Position / Rotation / Scale** modules for the active object, a **Modifiers** status module, and a per-module **No title** setting that hides a block's header row. Version 0.9.38 added **Pivot → center of mass**. Version 0.9.39 split modifier status from transform status and added **Apply transforms**. Version 0.9.40 made the whole Modifiers module work on **all selected meshes**, per object. Version 0.9.41 replaced the applied checkmarks with button highlighting. Version 0.9.42 fixed the panel error in 0.9.41. Version 0.9.43 removes all text annotations from the Modifiers module: it now contains only the three buttons, and **Apply modifiers** / **Apply transforms** light up blue when there is something to apply. Version 0.9.44 restores the two disabled Screen Editing keymap bindings (`screen.area_move` and `screen.area_split`) once when they are both off. The add-on interface supports **Russian and English**; unfinished parts are marked as **(Beta)** — dimension lines, laser engraving (Along line), and Rename (auto-classification/learning is still in progress; manual mode is recommended). Built and tested on Blender 5.2.2 LTS and 5.3.x; GPL-3.0.
+**Brekhilda** is a Blender add-on that started as a heightfield draft-angle tool for 3-axis CNC milling and grew into a modular toolkit for 3D printing, mold making and laser engraving. Modules can be enabled or disabled, arranged into custom tabs, hidden or shown, and the Q menu is customizable. Version 0.9.37 added independent **Position / Rotation / Scale** modules for the active object, a **Modifiers** status module, and a per-module **No title** setting that hides a block's header row. Version 0.9.38 added **Pivot → center of mass**. Version 0.9.39 split modifier status from transform status and added **Apply transforms**. Version 0.9.40 made the whole Modifiers module work on **all selected meshes**, per object. Version 0.9.41 replaced the applied checkmarks with button highlighting. Version 0.9.42 fixed the panel error in 0.9.41. Version 0.9.43 removes all text annotations from the Modifiers module: it now contains only the three buttons, and **Apply modifiers** / **Apply transforms** light up blue when there is something to apply. Version 0.9.44 restores the two disabled Screen Editing keymap bindings once when they are both off. Version 0.9.46 adds a keymap guard around the add-on's own keymap operations, a one-time userpref backup, restores two accidentally disabled standard shortcuts, and removes all autosave code so Blender's native autosave setting is left untouched. Version 0.9.47 adds **Volume, wax and gypsum** to dimension labels: mesh/cavity volume, soy-wax mass and gypsum/water amounts with editable densities. Version 0.9.48 changes the default dimension text size to 15 mm and migrates legacy 5 mm defaults once. Version 0.9.49 replaces the single water/gypsum ratio with linked mass percentages: gypsum 62.5% / water 37.5% by default (about 0.6 water per gypsum), editable as 100% total. Version 0.9.50 temporarily hides the Dimension lines mode from the UI and ignores its stored flag. The add-on interface supports **Russian and English**; unfinished parts are marked as **(Beta)** — laser engraving (Along line) and Rename (auto-classification/learning is still in progress; manual mode is recommended). Built and tested on Blender 5.2.2 LTS and 5.3.x; GPL-3.0.

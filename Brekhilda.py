@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.44",
+    "name": "Brekhilda 0.9.50",
     "author": "Menhaiez",
-    "version": (0, 9, 44),
+    "version": (0, 9, 50),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -1188,6 +1188,22 @@ def _analysis_tick():
     return wait
 
 
+def _migrate_dim_text_default(scene):
+    """Однократно поднять старое дефолтное значение размера подписей с 5 до 15 мм."""
+    try:
+        if scene.get("brekhilda_dim_text_15"):
+            return False
+        s = getattr(scene, "draft_fix", None)
+        changed = False
+        if s is not None and abs(float(s.dim_text_size) - 5.0) < 1e-6:
+            s.dim_text_size = 15.0
+            changed = True
+        scene["brekhilda_dim_text_15"] = True
+        return changed
+    except Exception:
+        return False
+
+
 @bpy.app.handlers.persistent
 def _on_file_load(_dummy=None):
     """Новый файл: сбросить состояние, остановить таймер, свернуть блоки."""
@@ -1197,6 +1213,7 @@ def _on_file_load(_dummy=None):
     _stop_analysis_tick()
     try:
         s = bpy.context.scene.draft_fix
+        _migrate_dim_text_default(bpy.context.scene)
         for nm in ("show_hf", "show_analysis", "show_backing",
                    "show_labels", "show_hf_opts", "show_an_checks",
                    "show_plate", "show_labels_opts"):
@@ -1369,6 +1386,24 @@ def _alpha_toggled(self, context):
         pass
 
 
+def _dim_gypsum_pct_changed(self, context):
+    try:
+        water = round(max(0.0, min(100.0, 100.0 - float(self.dim_gypsum_percent))), 2)
+        if abs(float(self.dim_water_percent) - water) > 1e-3:
+            self.dim_water_percent = water
+    except Exception:
+        pass
+
+
+def _dim_water_pct_changed(self, context):
+    try:
+        gypsum = round(max(0.0, min(100.0, 100.0 - float(self.dim_water_percent))), 2)
+        if abs(float(self.dim_gypsum_percent) - gypsum) > 1e-3:
+            self.dim_gypsum_percent = gypsum
+    except Exception:
+        pass
+
+
 class DraftFixSettings(bpy.types.PropertyGroup):
     wall_angle: FloatProperty(
         name="Угол стены",
@@ -1526,7 +1561,7 @@ class DraftFixSettings(bpy.types.PropertyGroup):
     dim_text_size: FloatProperty(
         name="Размер, мм",
         description="Высота текста подписей размеров (1 единица Blender = 1 мм)",
-        default=5.0, min=0.5, max=50.0, step=1, precision=2,
+        default=15.0, min=0.5, max=50.0, step=1, precision=2,
     )
     dim_ignore_key: BoolProperty(
         name="Игнорировать ключ",
@@ -1541,6 +1576,36 @@ class DraftFixSettings(bpy.types.PropertyGroup):
                      "Подписи окрашены в цвет оси; по Z подпись вдоль линии, "
                      "если помещается"),
         default=False,
+    )
+    dim_volumes: BoolProperty(
+        name="Объём, воск и гипс",
+        description=("Добавлять к подписи объём полости или модели, объём и массу "
+                     "воска, а также гипс и воду. Для полых шкатулок ищет в сцене "
+                     "сплошную внешнюю копию и берёт разность объёмов."),
+        default=False,
+    )
+    dim_wax_density: FloatProperty(
+        name="Плотность воска, г/мл",
+        description="Плотность соевого воска для пересчёта объёма в массу",
+        default=0.90, min=0.10, max=2.0, precision=3, step=1,
+    )
+    dim_gypsum_density: FloatProperty(
+        name="Плотность гипса, г/мл",
+        description="Ориентировочная плотность застывшего гипса",
+        default=1.30, min=0.10, max=3.0, precision=3, step=1,
+    )
+    dim_gypsum_percent: FloatProperty(
+        name="Гипс, % смеси",
+        description=("Доля сухого гипса по массе от общей смеси гипс + вода; "
+                     "по умолчанию 62.5% (вода 37.5%, примерно 0.6 части воды на гипс)"),
+        default=62.5, min=0.0, max=100.0, precision=2, step=1,
+        update=_dim_gypsum_pct_changed,
+    )
+    dim_water_percent: FloatProperty(
+        name="Вода, % смеси",
+        description="Доля воды по массе от общей смеси; дополняет долю гипса до 100%",
+        default=37.5, min=0.0, max=100.0, precision=2, step=1,
+        update=_dim_water_pct_changed,
     )
     engrave_text: StringProperty(
         name="Текст",
@@ -2926,6 +2991,7 @@ def _axis_bar(ob, name, center, size_vec, mat):
 def _remove_dim_objects(ob):
     for nm in ("Size_%s" % ob.name, "Size_%s_W" % ob.name,
                "Size_%s_H" % ob.name, "Size_%s_D" % ob.name,
+               "Size_%s_V" % ob.name,
                "SizeAxisX_%s" % ob.name, "SizeAxisY_%s" % ob.name,
                "SizeAxisZ_%s" % ob.name):
         old = bpy.data.objects.get(nm)
@@ -2933,11 +2999,137 @@ def _remove_dim_objects(ob):
             bpy.data.objects.remove(old, do_unlink=True)
 
 
+def _dim_volume_num(value):
+    try:
+        value = float(value)
+    except Exception:
+        return "?"
+    digits = 2 if abs(value) < 10.0 else 1
+    return ("%." + str(digits) + "f") % value
+
+
+def _dim_mesh_volume_ml(ob, cache, context):
+    """Объём геометрии в мл (1 ед. Blender = 1 мм) с учётом scale и модификаторов."""
+    key = ob.name
+    if key in cache:
+        return cache[key]
+    value = None
+    ev = None
+    try:
+        if ob.modifiers:
+            ev = ob.evaluated_get(context.evaluated_depsgraph_get())
+            me = ev.to_mesh()
+        else:
+            me = ob.data
+        if me is not None and len(me.vertices) >= 4:
+            me.calc_loop_triangles()
+            m = len(me.loop_triangles)
+            if m:
+                n = len(me.vertices)
+                co = np.empty(n * 3, dtype=np.float32)
+                me.vertices.foreach_get("co", co)
+                co = co.reshape(-1, 3)
+                tri_idx = np.empty(m * 3, dtype=np.int32)
+                me.loop_triangles.foreach_get("vertices", tri_idx)
+                total = 0.0
+                step = 300000
+                for start in range(0, m, step):
+                    end = min(m, start + step)
+                    tri = tri_idx[start * 3:end * 3].reshape(-1, 3)
+                    a = co[tri[:, 0]].astype(np.float64)
+                    b = co[tri[:, 1]].astype(np.float64)
+                    c = co[tri[:, 2]].astype(np.float64)
+                    total += float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum())
+                det = abs(float(ob.matrix_world.to_3x3().determinant()))
+                if det > 1e-15:
+                    value = abs(total / 6.0) * det / 1000.0
+    except Exception:
+        value = None
+    finally:
+        if ev is not None:
+            try:
+                ev.to_mesh_clear()
+            except Exception:
+                pass
+    cache[key] = value
+    return value
+
+
+def _dim_outer_volume_ml(ob, material_ml, cache, context):
+    """Найти в сцене сплошную внешнюю копию полой модели по габаритам."""
+    if material_ml is None:
+        return None
+    try:
+        dims = ob.dimensions
+        tol_xy = max(0.5, max(dims.x, dims.y) * 0.01)
+        z_margin = max(5.0, dims.z * 0.15)
+        best = None
+        for other in context.scene.objects:
+            if other is ob or other.type != 'MESH':
+                continue
+            if other.name.startswith(("Size_", "SizeAxis")):
+                continue
+            od = other.dimensions
+            if abs(od.x - dims.x) > tol_xy or abs(od.y - dims.y) > tol_xy:
+                continue
+            if od.z < dims.z - 0.05 or od.z > dims.z + z_margin:
+                continue
+            v = _dim_mesh_volume_ml(other, cache, context)
+            if v is None:
+                continue
+            if v > material_ml + max(1.0, material_ml * 0.10):
+                if best is None or v < best:
+                    best = v
+        return best
+    except Exception:
+        return None
+
+
+def _dim_volume_info(ob, s, cache, context):
+    material = _dim_mesh_volume_ml(ob, cache, context)
+    if material is None or not math.isfinite(material) or material <= 0.0:
+        return None
+    outer = _dim_outer_volume_ml(ob, material, cache, context)
+    cavity = outer is not None
+    capacity = (outer - material) if cavity else material
+    if capacity <= 0.0 or not math.isfinite(capacity):
+        return None
+    try:
+        wax_density = float(getattr(s, "dim_wax_density", 0.90))
+        gypsum_density = float(getattr(s, "dim_gypsum_density", 1.30))
+        gypsum_percent = max(0.0, float(getattr(s, "dim_gypsum_percent", 62.5)))
+        water_percent = max(0.0, float(getattr(s, "dim_water_percent", 37.5)))
+        water_ratio = (water_percent / gypsum_percent
+                       if gypsum_percent > 1e-9 else 0.0)
+    except Exception:
+        wax_density, gypsum_density, water_ratio = 0.90, 1.30, 0.60
+    wax_g = capacity * wax_density
+    gypsum_g = capacity * gypsum_density / (1.0 + water_ratio)
+    water_ml = gypsum_g * water_ratio
+    return {"capacity_ml": capacity, "cavity": cavity,
+            "wax_g": wax_g, "gypsum_g": gypsum_g, "water_ml": water_ml}
+
+
+def _dim_volume_lines(info):
+    if not info:
+        return []
+    vol = _dim_volume_num(info["capacity_ml"])
+    title = "Объём полости" if info["cavity"] else "Объём"
+    return [title + ": " + vol + " мл",
+            "Воск: " + vol + " мл ≈ " + _dim_volume_num(info["wax_g"]) + " г",
+            "Гипс: " + _dim_volume_num(info["gypsum_g"]) + " г + вода "
+            + _dim_volume_num(info["water_ml"]) + " мл"]
+
+
+_DIMENSION_LINES_ENABLED = False
+
+
 class DRAFT_OT_dimensions(Operator):
     bl_idname = "draft.dimensions"
     bl_label = "Подписать размеры"
     bl_description = ("Создать текстовые подписи Ш/Г/В рядом с моделями. "
-                      "1 единица Blender = 1 мм. Размерные линии — Beta.")
+                      "1 единица Blender = 1 мм. При включённой галочке — объём, "
+                      "воск и гипс.")
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
@@ -2955,6 +3147,7 @@ class DRAFT_OT_dimensions(Operator):
 
         font = _dim_font()
         made = 0
+        vol_cache = {}
         for ob in objs:
             x0, x1, y0, y1, z0, z1 = _obb_world(ob)
             dx = int(math.ceil(round(x1 - x0, 4)))
@@ -2979,7 +3172,9 @@ class DRAFT_OT_dimensions(Operator):
             else:
                 dz_f = max(0.0, z1 - z0)
                 dz = int(math.ceil(round(dz_f, 4)))
-            if s.dim_axes:
+            vol_info = (_dim_volume_info(ob, s, vol_cache, context)
+                        if s.dim_volumes else None)
+            if _DIMENSION_LINES_ENABLED and s.dim_axes:
                 _remove_dim_objects(ob)
                 # Габарит в мировых осях: ширина X, высота Y, глубина Z.
                 x0w, x1w, y0w, y1w, z0w, z1w = _obb_world(ob)
@@ -3045,6 +3240,12 @@ class DRAFT_OT_dimensions(Operator):
                                 z0w - t * 0.2),
                                AXIS_BLUE, mblue, size, font,
                                align_x='CENTER', align_y='CENTER', rot=None)
+                if vol_info:
+                    _axis_text(ob, "Size_%s_V" % ob.name,
+                               "\n".join(_dim_volume_lines(vol_info)),
+                               ((x0w + x1w) * 0.5, ybar - size * 1.9, zbar),
+                               AXIS_BLUE, mblue, size * 0.85, font,
+                               align_x='CENTER', align_y='TOP', rot=None)
                 made += 1
                 continue
             color = _label_color(ob)
@@ -3052,7 +3253,10 @@ class DRAFT_OT_dimensions(Operator):
             _remove_dim_objects(ob)
             name = "Size_%s" % ob.name
             cu = bpy.data.curves.new(name, 'FONT')
-            cu.body = "Ш: %d мм\nГ: %d мм\nВ: %d мм" % (dx, dy, dz)
+            body = "Ш: %d мм\nГ: %d мм\nВ: %d мм" % (dx, dy, dz)
+            if vol_info:
+                body += "\n" + "\n".join(_dim_volume_lines(vol_info))
+            cu.body = body
             cu.size = size
             if font is not None:
                 cu.font = font
@@ -4770,10 +4974,18 @@ _ITEM_HINTS = {
         "Mold alignment key: contour with ring, bridge, thickness and offset. "
         "Loop curves build curves along the key edges."),
     'dimensions': (
-        "Подписи размеров модели: Ш/В/Г и размерные линии. Текст и линии — "
-        "в геометрии. Размерные линии помечены Beta.",
-        "Model dimension labels: W/H/D and dimension lines, as geometry. "
-        "Dimension lines are marked Beta."),
+        "Подписи размеров модели: Ш/В/Г, текст в геометрии. Режим размерных линий "
+        "временно скрыт. Галочка «Объём, воск и гипс» добавляет к подписи объём "
+        "полости или модели, объём/массу воска и гипс с водой; плотности и "
+        "проценты гипса/воды задаются в раскрытых параметрах. Для полых шкатулок "
+        "объём считается как разность со сплошной внешней копией, если она есть "
+        "в сцене.",
+        "Model dimension labels: W/H/D, as geometry. Dimension lines are temporarily "
+        "hidden. The Volume, wax and gypsum checkbox adds cavity/model volume, wax "
+        "volume and mass, and gypsum with water to the label; densities and "
+        "gypsum/water percentages are in the expanded settings. For hollow boxes "
+        "the volume is the difference to a solid outer copy, when one is present "
+        "in the scene."),
     'engrave': (
         "Beta: уверенно работает текст между двумя линиями; режим «Вдоль линии» "
         "ещё дорабатывается. Контурные шрифты Montserrat/Poiret One и "
@@ -4961,6 +5173,7 @@ class BrekkaPreferences(AddonPreferences):
     quick_crease_added: BoolProperty(default=False)
     quick_reload_added: BoolProperty(default=False)
     area_keymap_healed: BoolProperty(default=False)
+    extra_keymap_healed: BoolProperty(default=False)
     qk_items: CollectionProperty(type=BrekkaQItem)
     qk_second_col: BoolProperty(name="Вторая колонка", default=True)
     qk_ui_ctx: StringProperty(default="mesh_edit")
@@ -5195,6 +5408,9 @@ def _init_layout():
             _refresh_info_descriptions(addon.preferences)
             _ensure_engrave_settings()
             _heal_area_keymap(addon.preferences)
+            _heal_extra_keymap(addon.preferences)
+        for sc in bpy.data.scenes:
+            _migrate_dim_text_default(sc)
         # Однократно применяем скрытые вкладки при загрузке/старте.
         # Постоянного таймера и периодической перерисовки здесь больше нет.
         _restore_hidden()
@@ -5468,8 +5684,17 @@ def _draw_dimensions(box, s, context, params, prefs):
         box.prop(s, "dim_text_size", text=_t(prefs, "Размер текста", "Text size"))
         box.prop(s, "dim_ignore_key",
                  text=_t(prefs, "Игнорировать ключ", "Ignore key"))
-        box.prop(s, "dim_axes",
-                 text=_t(prefs, "Размерные линии (Beta)", "Dimension lines (Beta)"))
+        if s.dim_volumes:
+            box.prop(s, "dim_wax_density",
+                     text=_t(prefs, "Плотность воска, г/мл", "Wax density, g/ml"))
+            box.prop(s, "dim_gypsum_density",
+                     text=_t(prefs, "Плотность гипса, г/мл", "Gypsum density, g/ml"))
+            box.prop(s, "dim_gypsum_percent",
+                     text=_t(prefs, "Гипс, % смеси", "Gypsum, % mix"))
+            box.prop(s, "dim_water_percent",
+                     text=_t(prefs, "Вода, % смеси", "Water, % mix"))
+    box.prop(s, "dim_volumes",
+             text=_t(prefs, "Объём, воск и гипс", "Volume, wax and gypsum"))
     box.operator("draft.dimensions", text=_t(prefs, "Подписать размеры", "Add dimensions"))
 
 
@@ -9189,7 +9414,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.44")
+        self.layout.label(text="Brekhilda 0.9.50")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)
@@ -10536,6 +10761,126 @@ _classes = (
 )
 
 
+_QKM_GUARD_MENUS = frozenset((
+    "SCREEN_MT_user_menu", "BREKHILDA_MT_quick", "DRAFT_PT_quick_menu"))
+_USERPREF_BACKUP_DONE = False
+
+
+def _backup_userpref_once():
+    """Один раз за сессию сохранить копию userpref перед правкой клавиш."""
+    global _USERPREF_BACKUP_DONE
+    if _USERPREF_BACKUP_DONE or bpy.app.background:
+        return
+    _USERPREF_BACKUP_DONE = True
+    try:
+        cfg = bpy.utils.user_resource('CONFIG', create=False)
+        if not cfg:
+            return
+        src = os.path.join(cfg, "userpref.blend")
+        dst = os.path.join(cfg, "userpref.brekhilda-backup.blend")
+        if not os.path.isfile(src) or os.path.exists(dst):
+            return
+        import shutil
+        shutil.copy2(src, dst)
+        print("Brekhilda: резервная копия настроек: %s" % dst)
+    except Exception:
+        pass
+
+
+def _keymap_guard_signature(kmi):
+    try:
+        prop_name = getattr(kmi.properties, "name", "")
+    except Exception:
+        prop_name = ""
+    return (kmi.type, kmi.value, bool(kmi.any), bool(kmi.shift), bool(kmi.ctrl),
+            bool(kmi.alt), bool(kmi.oskey), getattr(kmi, "key_modifier", "NONE"),
+            kmi.idname, prop_name)
+
+
+def _keymap_guard_own(sig):
+    return (sig[0] == 'Q' and sig[1] == 'PRESS' and not any(sig[2:7])
+            and sig[8] in ("wm.call_menu", "wm.call_panel")
+            and sig[9] in _QKM_GUARD_MENUS)
+
+
+def _keymap_guard_snapshot():
+    """Снимок активных пользовательских привязок до нашей операции."""
+    try:
+        kcs = bpy.context.window_manager.keyconfigs
+        uk = getattr(kcs, "user", None)
+        if uk is None:
+            return None
+        snap = {}
+        for km in uk.keymaps:
+            for kmi in km.keymap_items:
+                if not kmi.active:
+                    continue
+                sig = _keymap_guard_signature(kmi)
+                if _keymap_guard_own(sig):
+                    continue
+                key = (km.name,) + sig
+                snap[key] = snap.get(key, 0) + 1
+        return snap
+    except Exception:
+        return None
+
+
+def _keymap_guard_restore(snap):
+    """Вернуть всё, что было активно до операции и стало неактивно не нами."""
+    if not snap:
+        return 0
+    try:
+        kcs = bpy.context.window_manager.keyconfigs
+        uk = getattr(kcs, "user", None)
+        if uk is None:
+            return 0
+        current = {}
+        items = []
+        for km in uk.keymaps:
+            for kmi in km.keymap_items:
+                sig = _keymap_guard_signature(kmi)
+                if _keymap_guard_own(sig):
+                    continue
+                key = (km.name,) + sig
+                if kmi.active:
+                    current[key] = current.get(key, 0) + 1
+                items.append((key, kmi))
+        need = {}
+        for key, before in snap.items():
+            missing = before - current.get(key, 0)
+            if missing > 0:
+                need[key] = missing
+        restored = []
+        for key, kmi in items:
+            if need.get(key, 0) <= 0:
+                continue
+            try:
+                kmi.active = True
+                need[key] -= 1
+                restored.append(key[1:])
+            except Exception:
+                pass
+        if restored:
+            sample = ", ".join("%s:%s" % (sig[0], sig[8]) for sig in restored[:4])
+            print("Brekhilda: защита клавиш вернула %d привязк(и): %s"
+                  % (len(restored), sample))
+        return len(restored)
+    except Exception:
+        return 0
+
+
+def _guarded_keymap(fn):
+    def wrapper(*args, **kwargs):
+        snap = _keymap_guard_snapshot()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _keymap_guard_restore(snap)
+    wrapper.__name__ = getattr(fn, "__name__", "guarded")
+    wrapper.__doc__ = getattr(fn, "__doc__", None)
+    return wrapper
+
+
 def _quick_remove_keymap():
     """Убрать только наши Q-привязки и вернуть стандартные Q.
 
@@ -10555,7 +10900,9 @@ def _quick_remove_keymap():
             pass
     _QK_STD_DISABLED.clear()
 
+@_guarded_keymap
 def _quick_refresh_keymap():
+    _backup_userpref_once()
     _quick_remove_keymap()
     try:
         wm = bpy.context.window_manager
@@ -10701,54 +11048,6 @@ def _quick_refresh_keymap():
         print("Brekhilda Q keymap failed:", ex)
 
 
-_NATIVE_AUTOSAVE_NEEDS_INIT = False
-
-
-def _restore_native_autosave():
-    """Вернуть штатный автосейв Blender.
-
-    Своих автосейвов, таймеров и записи файлов в аддоне нет. Если прошлая
-    версия выключила штатную галочку (она хранится в userpref), включаем её
-    обратно и сохраняем настройки.
-    """
-    global _NATIVE_AUTOSAVE_NEEDS_INIT
-    _NATIVE_AUTOSAVE_NEEDS_INIT = False
-    try:
-        fprefs = bpy.context.preferences.filepaths
-        if bool(fprefs.use_auto_save_temporary_files):
-            return
-        fprefs.use_auto_save_temporary_files = True
-        try:
-            bpy.ops.wm.save_userpref()
-        except Exception:
-            pass
-        # Штатный таймер создаётся при старте Blender. Если на старте галочка
-        # была выключена, один раз просим штатный оператор перезапустить его.
-        _NATIVE_AUTOSAVE_NEEDS_INIT = True
-    except Exception:
-        pass
-
-
-def _init_native_autosave_timer():
-    """Однократно запустить штатный таймер автосейва Blender.
-
-    Это не наш автосейв: вызывается штатный wm.save_auto_save(), после чего
-    дальше работает только встроенный таймер Blender.
-    """
-    global _NATIVE_AUTOSAVE_NEEDS_INIT
-    if not _NATIVE_AUTOSAVE_NEEDS_INIT:
-        return None
-    _NATIVE_AUTOSAVE_NEEDS_INIT = False
-    if bpy.app.background:
-        return None
-    try:
-        if bpy.context.preferences.filepaths.use_auto_save_temporary_files:
-            bpy.ops.wm.save_auto_save()
-    except Exception:
-        pass
-    return None
-
-
 def _sculpt_keymap_broken():
     """Вернуть пользовательскую карту Sculpt, если она осталась без LMB-кисти.
 
@@ -10781,6 +11080,7 @@ def _sculpt_keymap_broken():
     return None
 
 
+@_guarded_keymap
 def _heal_sculpt_keymap():
     """Восстановить стандартную пользовательскую карту Sculpt.
 
@@ -10804,6 +11104,7 @@ def _heal_sculpt_keymap():
         print("Brekhilda Sculpt keymap heal failed:", ex)
 
 
+@_guarded_keymap
 def _heal_area_keymap(prefs):
     """Вернуть базовые привязки изменения областей, если обе выключены.
 
@@ -10843,6 +11144,13 @@ def _heal_area_keymap(prefs):
         if split_item is None or move_item is None:
             return False
         if split_item.active or move_item.active:
+            # Уже не тот сломанный случай (или пользователь оставил один вариант
+            # включённым). Запоминаем это, чтобы больше не вмешиваться в выбор.
+            prefs.area_keymap_healed = True
+            try:
+                bpy.ops.wm.save_userpref()
+            except Exception:
+                pass
             return False
         split_item.active = True
         move_item.active = True
@@ -10856,6 +11164,56 @@ def _heal_area_keymap(prefs):
         return True
     except Exception as ex:
         print("Brekhilda area keymap heal failed:", ex)
+    return False
+
+
+@_guarded_keymap
+def _heal_extra_keymap(prefs):
+    """Одноразово вернуть два стандартных шортката, если они выключены."""
+    try:
+        if prefs is None or getattr(prefs, "extra_keymap_healed", False):
+            return False
+        if bpy.app.background:
+            return False
+        kcs = bpy.context.window_manager.keyconfigs
+        uk = getattr(kcs, "user", None)
+        if uk is None:
+            return False
+        wanted = (
+            ("User Interface", "ui.view_item_focus", "NUMPAD_PERIOD",
+             False, False, False),
+            ("Paint Vertex Selection (Weight, Vertex)", "paint.vert_select_linked", "L",
+             True, False, False),
+        )
+        changed = []
+        for map_name, idname, key_type, ctrl, shift, alt in wanted:
+            km = uk.keymaps.get(map_name)
+            if km is None:
+                continue
+            for kmi in list(km.keymap_items):
+                try:
+                    if (kmi.idname == idname and kmi.type == key_type
+                            and kmi.value == 'PRESS'
+                            and bool(kmi.ctrl) == ctrl and bool(kmi.shift) == shift
+                            and bool(kmi.alt) == alt and not kmi.active):
+                        kmi.active = True
+                        changed.append(idname)
+                        break
+                except Exception:
+                    pass
+        prefs.extra_keymap_healed = True
+        if changed:
+            kcs.update()
+        try:
+            bpy.ops.wm.save_userpref()
+        except Exception:
+            pass
+        if changed:
+            print("Brekhilda: восстановлены стандартные привязки: %s"
+                  % ", ".join(changed))
+        return bool(changed)
+    except Exception as ex:
+        print("Brekhilda extra keymap heal failed:", ex)
     return False
 
 
@@ -10911,13 +11269,6 @@ def register():
             bpy.app.timers.register(_init_layout, first_interval=0.3)
     except Exception:
         pass
-    _restore_native_autosave()
-    if _NATIVE_AUTOSAVE_NEEDS_INIT:
-        try:
-            bpy.app.timers.register(_init_native_autosave_timer,
-                                    first_interval=2.0)
-        except Exception:
-            pass
 
 
 
@@ -10929,7 +11280,7 @@ def unregister():
     # Превью-иконки не удаляем: при Reload Scripts UI может ещё держать их id.
     _stop_analysis_tick()
     _restore_all_hidden()
-    for fn in (_init_layout, _deferred_swatches, _init_native_autosave_timer):
+    for fn in (_init_layout, _deferred_swatches):
         try:
             if bpy.app.timers.is_registered(fn):
                 bpy.app.timers.unregister(fn)

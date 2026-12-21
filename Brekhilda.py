@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.41",
+    "name": "Brekhilda 0.9.42",
     "author": "Menhaiez",
-    "version": (0, 9, 41),
+    "version": (0, 9, 42),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -5720,18 +5720,18 @@ def _draw_modifiers(box, s, context, params, prefs):
     actions = box.column(align=True)
     apply_modifiers_row = actions.row(align=True)
     apply_modifiers_row.enabled = bool(mod_items)
-    apply_modifiers_op = apply_modifiers_row.operator(
+    apply_modifiers_row.operator(
         "draft.apply_all_modifiers",
         text=_t(prefs, "Применить модификаторы", "Apply modifiers"),
-        icon='MODIFIER')
-    apply_modifiers_op.depress = bool(mod_items)
+        icon='MODIFIER',
+        depress=bool(mod_items))
     apply_transforms_row = actions.row(align=True)
     apply_transforms_row.enabled = bool(trans_items)
-    apply_transforms_op = apply_transforms_row.operator(
+    apply_transforms_row.operator(
         "draft.apply_transforms",
         text=_t(prefs, "Применить трансформации", "Apply transforms"),
-        icon='ORIENTATION_GLOBAL')
-    apply_transforms_op.depress = bool(trans_items)
+        icon='ORIENTATION_GLOBAL',
+        depress=bool(trans_items))
     actions.operator("draft.origin_to_mass",
                      text=_t(prefs, "Пивот → центр масс",
                              "Pivot → center of mass"),
@@ -9241,7 +9241,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.41")
+        self.layout.label(text="Brekhilda 0.9.42")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)

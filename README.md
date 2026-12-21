@@ -3,7 +3,7 @@
 **Blender-аддон, который начинался как heightfield-фаска для 3-осевой фрезеровки, а вырос в набор инструментов для подготовки моделей к 3D-печати, молдам и лазерной гравировке.**
 
 ![Blender](https://img.shields.io/badge/Blender-4.2%2B%20%7C%205.2%20%7C%205.3-orange)
-![Version](https://img.shields.io/badge/version-0.9.41-blue)
+![Version](https://img.shields.io/badge/version-0.9.42-blue)
 ![Status](https://img.shields.io/badge/status-beta-yellow)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
@@ -14,6 +14,13 @@
 Ребята, получился, как мне кажется, интересный аддон с удобной кастомизацией: модули можно **включать и отключать под себя**, скрывать и показывать их настройки, раскладывать по своим вкладкам, настраивать N-панель и Q-меню. Есть модули, которые упрощают ориентацию среди множества моделей в сцене благодаря покраске, модуль размеров, лазерная гравировка и многое другое.
 
 > **Если ты что-то добавишь, найдёшь баг или придумаешь, как сделать лучше — делись наработками и идеями.** Мне важно, чтобы аддон рос не только моими руками. Лучшие идеи и модули будут вливаться в Brekhilda; пиши в Issues, присылай Pull Request или просто рассказывай, как ты используешь аддон.
+
+---
+
+## Что нового в 0.9.42
+
+- Исправлена ошибка отрисовки из 0.9.41: `depress` теперь передаётся аргументом `row.operator(..., depress=...)`, а не присваивается возвращённому оператору. Панель больше не показывает «Brekhilda: panel error», а кнопки «Применить трансформации» и «Пивот → центр масс» снова на месте.
+- Синяя подсветка работает: **«Применить модификаторы»** и **«Применить трансформации»** горят синим, когда есть что применить.
 
 ---
 
@@ -242,7 +249,7 @@
 
 1. **Blender 4.2+** (проверено на 5.2.2 LTS, 5.3.0 и 5.3.1).
 2. `Edit → Preferences → Add-ons → Install from Disk…`
-3. Выбрать `Brekhilda.py` из репозитория или архив `Brekhilda_0.9.41.zip`.
+3. Выбрать `Brekhilda.py` из репозитория или архив `Brekhilda_0.9.42.zip`.
 4. Включить **Brekhilda**.
 5. В 3D-окне нажать **N** → вкладка **Brekhilda**.
 
@@ -294,4 +301,4 @@ Brekhilda — это не «сделал и забыл». Я **пользуюс�
 
 ### English (short)
 
-**Brekhilda** is a Blender add-on that started as a heightfield draft-angle tool for 3-axis CNC milling and grew into a modular toolkit for 3D printing, mold making and laser engraving. Modules can be enabled or disabled, arranged into custom tabs, hidden or shown, and the Q menu is customizable. Version 0.9.37 added independent **Position / Rotation / Scale** modules for the active object, a **Modifiers** status module, and a per-module **No title** setting that hides a block's header row. Version 0.9.38 added **Pivot → center of mass**. Version 0.9.39 split modifier status from transform status and added **Apply transforms**. Version 0.9.40 made the whole Modifiers module work on **all selected meshes**, per object. Version 0.9.41 replaced the applied checkmarks with button highlighting: **Apply modifiers** and **Apply transforms** light up blue only when there is something to apply. The add-on interface supports **Russian and English**; unfinished parts are marked as **(Beta)** — dimension lines, laser engraving (Along line), and Rename (auto-classification/learning is still in progress; manual mode is recommended). Built and tested on Blender 5.2.2 LTS and 5.3.x; GPL-3.0.
+**Brekhilda** is a Blender add-on that started as a heightfield draft-angle tool for 3-axis CNC milling and grew into a modular toolkit for 3D printing, mold making and laser engraving. Modules can be enabled or disabled, arranged into custom tabs, hidden or shown, and the Q menu is customizable. Version 0.9.37 added independent **Position / Rotation / Scale** modules for the active object, a **Modifiers** status module, and a per-module **No title** setting that hides a block's header row. Version 0.9.38 added **Pivot → center of mass**. Version 0.9.39 split modifier status from transform status and added **Apply transforms**. Version 0.9.40 made the whole Modifiers module work on **all selected meshes**, per object. Version 0.9.41 replaced the applied checkmarks with button highlighting: **Apply modifiers** and **Apply transforms** light up blue only when there is something to apply. Version 0.9.42 fixes the panel error in 0.9.41: the highlight flag is now passed as the proper `operator(..., depress=...)` argument, so all buttons draw correctly. The add-on interface supports **Russian and English**; unfinished parts are marked as **(Beta)** — dimension lines, laser engraving (Along line), and Rename (auto-classification/learning is still in progress; manual mode is recommended). Built and tested on Blender 5.2.2 LTS and 5.3.x; GPL-3.0.

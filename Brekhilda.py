@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.42",
+    "name": "Brekhilda 0.9.43",
     "author": "Menhaiez",
-    "version": (0, 9, 42),
+    "version": (0, 9, 43),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -4815,17 +4815,15 @@ _ITEM_HINTS = {
         "Масштаб активного объекта (X/Y/Z).",
         "Active object's scale (X/Y/Z)."),
     'modifiers': (
-        "Показывает, остались ли у выделенных мешей неприменённые модификаторы "
-        "и трансформации (поворот, масштаб). Статус общий по всем выделенным "
-        "мешам. Кнопки «Применить модификаторы» и «Применить трансформации» "
-        "подсвечиваются синим, когда есть что применить, и работают с каждым "
-        "выделенным мешем по отдельности. Кнопка «Пивот → центр масс» переносит "
-        "начало координат каждого меша в центр масс его геометрии.",
-        "Shows whether the selected meshes still have unapplied modifiers or "
-        "transforms (rotation, scale); the status covers the whole selection. "
-        "The Apply modifiers and Apply transforms buttons light up blue when "
-        "there is something to apply and work on each selected mesh individually. "
-        "Pivot to center of mass moves each mesh origin to its own geometry center."),
+        "Только три кнопки, без текстовых предупреждений и списков. «Применить "
+        "модификаторы» и «Применить трансформации» подсвечиваются синим, когда "
+        "есть что применить, и работают с каждым выделенным мешем по отдельности. "
+        "«Пивот → центр масс» переносит начало координат каждого меша в центр "
+        "масс его геометрии.",
+        "Just three buttons, no text warnings or lists. Apply modifiers and Apply "
+        "transforms light up blue when there is something to apply and work on "
+        "each selected mesh individually. Pivot to center of mass moves each mesh "
+        "origin to its own geometry center."),
 }
 
 
@@ -5657,66 +5655,12 @@ def _transform_parts_text(parts, prefs):
 
 def _draw_modifiers(box, s, context, params, prefs):
     targets = _selected_mesh_objects(context)
-    if not targets:
-        _draw_no_active_object(box, prefs)
-        return
-    many = len(targets) > 1
     mod_items = [(obj, modifier) for obj in targets for modifier in obj.modifiers]
     trans_items = []
     for obj in targets:
         parts = _unapplied_transform_parts(obj)
         if parts:
             trans_items.append((obj, parts))
-
-    if mod_items:
-        row = box.row(align=True)
-        row.alert = True
-        if many:
-            affected = sum(1 for obj in targets if len(obj.modifiers))
-            label = _t(prefs, "Модификаторы не применены: %d (об. %d)"
-                       % (len(mod_items), affected),
-                       "Modifiers not applied: %d (%d obj.)"
-                       % (len(mod_items), affected))
-        else:
-            label = _t(prefs, "Модификаторы не применены: %d" % len(mod_items),
-                       "Modifiers not applied: %d" % len(mod_items))
-        row.label(text=label, icon='ERROR')
-        col = box.column(align=True)
-        shown = mod_items if not many or len(mod_items) <= 8 else mod_items[:8]
-        for obj, modifier in shown:
-            col.label(text=modifier.name if not many else "%s · %s" % (obj.name, modifier.name),
-                      icon='MODIFIER')
-        remaining = len(mod_items) - len(shown)
-        if remaining > 0:
-            col.label(text=_t(prefs, "… и ещё %d" % remaining,
-                              "… and %d more" % remaining))
-
-    if trans_items:
-        trow = box.row(align=True)
-        trow.alert = True
-        if many:
-            trow.label(
-                text=_t(prefs, "Трансформации не применены (%d из %d)"
-                        % (len(trans_items), len(targets)),
-                        "Transforms not applied (%d of %d)"
-                        % (len(trans_items), len(targets))),
-                icon='ERROR')
-            tcol = box.column(align=True)
-            shown = trans_items[:8]
-            for obj, parts in shown:
-                tcol.label(text="%s: %s" % (obj.name, _transform_parts_text(parts, prefs)))
-            remaining = len(trans_items) - len(shown)
-            if remaining > 0:
-                tcol.label(text=_t(prefs, "… и ещё %d" % remaining,
-                                   "… and %d more" % remaining))
-        else:
-            trow.label(text=_t(prefs, "Трансформации не применены", "Transforms not applied"),
-                       icon='ERROR')
-            tcol = box.column(align=True)
-            for part in trans_items[0][1]:
-                tcol.label(
-                    text=_t(prefs, "масштаб", "scale") if part == "scale"
-                    else _t(prefs, "поворот", "rotation"))
     actions = box.column(align=True)
     apply_modifiers_row = actions.row(align=True)
     apply_modifiers_row.enabled = bool(mod_items)
@@ -5732,10 +5676,12 @@ def _draw_modifiers(box, s, context, params, prefs):
         text=_t(prefs, "Применить трансформации", "Apply transforms"),
         icon='ORIENTATION_GLOBAL',
         depress=bool(trans_items))
-    actions.operator("draft.origin_to_mass",
-                     text=_t(prefs, "Пивот → центр масс",
-                             "Pivot → center of mass"),
-                     icon='OBJECT_ORIGIN')
+    pivot_row = actions.row(align=True)
+    pivot_row.enabled = bool(targets)
+    pivot_row.operator("draft.origin_to_mass",
+                       text=_t(prefs, "Пивот → центр масс",
+                               "Pivot → center of mass"),
+                       icon='OBJECT_ORIGIN')
 
 
 class DRAFT_OT_apply_all_modifiers(Operator):
@@ -9241,7 +9187,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.42")
+        self.layout.label(text="Brekhilda 0.9.43")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)

@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.25",
+    "name": "Brekhilda 0.9.37",
     "author": "Menhaiez",
-    "version": (0, 9, 25),
+    "version": (0, 9, 37),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -4245,6 +4245,9 @@ class DRAFT_OT_skirt_rebuild(Operator):
         return {'FINISHED'}
 
 
+_REMESH_MIN_VOXEL = 0.0005
+
+
 class DRAFT_OT_remesh_target(Operator):
     bl_idname = "draft.remesh_target"
     bl_label = "Ремешнуть до цели"
@@ -4317,7 +4320,7 @@ class DRAFT_OT_remesh_target(Operator):
                 except Exception:
                     pass
             context.view_layer.objects.active = act_save
-        size = min(max(size, 0.004), 2.0)
+        size = min(max(size, _REMESH_MIN_VOXEL), 2.0)
 
         # 2) сама модель: до трёх проходов от исходной сетки
         src = me.copy()
@@ -4342,7 +4345,7 @@ class DRAFT_OT_remesh_target(Operator):
                 if abs(after - target) <= 0.10 * target:
                     break
                 size = min(max(size * math.sqrt(float(after) / target),
-                               0.004), 2.0)
+                               _REMESH_MIN_VOXEL), 2.0)
         except Exception as ex:
             self.report({'ERROR'}, "Ремеш не удался: %s" % ex)
             return {'CANCELLED'}
@@ -4368,7 +4371,7 @@ class DRAFT_OT_remesh_target(Operator):
             else:
                 extra = " Анализ не обновлён: тяжёлая сетка."
         self.report({'INFO'},
-                    "Ремеш до %d млн: получилось %d вершин (воксель %.3f).%s" %
+                    "Ремеш до %d млн: получилось %d вершин (воксель %.4f).%s" %
                     (int(settings.remesh_target), after,
                      float(obj.data.remesh_voxel_size), extra))
         return {'FINISHED'}
@@ -4701,6 +4704,10 @@ _ITEM_DEFS = (
     ('tabs', "N-панель", "N-Panel"),
     ('mold', "Переименовать", "Rename"),
     ('quick', "Q-меню", "Q menu"),
+    ('loc', "Позиция", "Location"),
+    ('rot', "Поворот", "Rotation"),
+    ('scale', "Масштаб", "Scale"),
+    ('modifiers', "Модификаторы", "Modifiers"),
 )
 
 # Незаконченные/нестабильные части аддона. В UI к названию добавляется
@@ -4714,6 +4721,7 @@ _ITEM_HAS_PARAMS = {
     'analysis': True, 'backing': True, 'skirt': True, 'flat': True,
     'key': True, 'dimensions': True, 'engrave': True, 'colors': False,
     'tabs': False, 'mold': False, 'quick': False,
+    'loc': False, 'rot': False, 'scale': False, 'modifiers': False,
 }
 
 
@@ -4797,6 +4805,20 @@ _ITEM_HINTS = {
         "Quick Q menu: favourite operators, properties and menus. Configure in "
         "the N-panel; Bool Tool shortcut hints are hidden in Q, the actual "
         "shortcuts still work."),
+    'loc': (
+        "Позиция активного объекта (X/Y/Z), как во вкладке «Элемент».",
+        "Active object's location (X/Y/Z), like in the Item tab."),
+    'rot': (
+        "Поворот активного объекта с учётом выбранного режима вращения.",
+        "Active object's rotation, respecting the current rotation mode."),
+    'scale': (
+        "Масштаб активного объекта (X/Y/Z).",
+        "Active object's scale (X/Y/Z)."),
+    'modifiers': (
+        "Показывает, остались ли у активного объекта неприменённые модификаторы. "
+        "Галочка — стек пуст, красный значок — модификаторы ещё не применены.",
+        "Shows whether the active object still has unapplied modifiers. "
+        "Checkmark — stack is empty, red icon — modifiers have not been applied yet."),
 }
 
 
@@ -4997,6 +5019,41 @@ class BrekkaPreferences(AddonPreferences):
     item_quick_params: BoolProperty(name="Параметры", default=False, update=_layout_changed)
     item_quick_order: IntProperty(default=14, update=_layout_changed)
     item_quick_tab: StringProperty(name="Вкладка", default="tab1", update=_layout_changed)
+    item_loc_visible: BoolProperty(name="Позиция", default=True, update=_layout_changed)
+    item_loc_params: BoolProperty(name="Параметры", default=False, update=_layout_changed)
+    item_loc_order: IntProperty(default=15, update=_layout_changed)
+    item_loc_tab: StringProperty(name="Вкладка", default="tab1", update=_layout_changed)
+    item_rot_visible: BoolProperty(name="Поворот", default=True, update=_layout_changed)
+    item_rot_params: BoolProperty(name="Параметры", default=False, update=_layout_changed)
+    item_rot_order: IntProperty(default=16, update=_layout_changed)
+    item_rot_tab: StringProperty(name="Вкладка", default="tab1", update=_layout_changed)
+    item_scale_visible: BoolProperty(name="Масштаб", default=True, update=_layout_changed)
+    item_scale_params: BoolProperty(name="Параметры", default=False, update=_layout_changed)
+    item_scale_order: IntProperty(default=17, update=_layout_changed)
+    item_scale_tab: StringProperty(name="Вкладка", default="tab1", update=_layout_changed)
+    item_modifiers_visible: BoolProperty(name="Модификаторы", default=True, update=_layout_changed)
+    item_modifiers_params: BoolProperty(name="Параметры", default=False, update=_layout_changed)
+    item_modifiers_order: IntProperty(default=18, update=_layout_changed)
+    item_modifiers_tab: StringProperty(name="Вкладка", default="tab1", update=_layout_changed)
+    item_hf_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_print3d_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_remesh_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_simplify_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_analysis_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_backing_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_skirt_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_flat_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_key_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_dimensions_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_engrave_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_colors_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_tabs_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_mold_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_quick_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_loc_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_rot_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_scale_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
+    item_modifiers_notitle: BoolProperty(name="Без названия", description="Скрыть заголовок блока в панели Brekhilda", default=False, update=_layout_changed)
 
 
 
@@ -5024,6 +5081,7 @@ for _iid, _ru, _en in _ITEM_DEFS:
     setattr(_FALLBACK, "item_%s_visible" % _iid, True)
     setattr(_FALLBACK, "item_%s_tab" % _iid, 'tab1')
     setattr(_FALLBACK, "item_%s_params" % _iid, False)
+    setattr(_FALLBACK, "item_%s_notitle" % _iid, False)
 
 
 def _prefs(context):
@@ -5122,6 +5180,9 @@ def _ensure_engrave_settings():
 
 def _init_layout():
     try:
+        # Keyconfigs загружаются уже после register(), поэтому старую битую
+        # карту Sculpt лечим здесь, на первом отложенном тике.
+        _heal_sculpt_keymap()
         addon = bpy.context.preferences.addons.get(__name__)
         if addon is not None and addon.preferences is not None:
             _ensure_tabs(addon.preferences)
@@ -5201,10 +5262,87 @@ def _draw_hf(box, s, context, params, prefs):
                  depress=True)
 
 
+def _print3d_scale_warning(obj):
+    """Вернуть текст предупреждения, если масштаб/габариты модели подозрительны."""
+    if obj is None or getattr(obj, "type", None) != 'MESH':
+        return ""
+    try:
+        dims = [float(v) for v in obj.dimensions]
+        scale = [float(v) for v in obj.scale]
+    except Exception:
+        return ""
+    if any(abs(v - 1.0) > 1e-4 for v in scale):
+        return (_t(None, "Масштаб не применён (%.2f×%.2f×%.2f). "
+                         "Примените Ctrl+A → Scale.",
+                   "Scale not applied (%.2f×%.2f×%.2f). "
+                   "Apply Ctrl+A → Scale.") % (scale[0], scale[1], scale[2]))
+    positive = [d for d in dims if d > 1e-9]
+    if not positive:
+        return ""
+    mx = max(positive)
+    mn = min(positive)
+    if mx > 0.5:
+        return (_t(None, "Габариты %.2f×%.2f×%.2f м — слишком крупно для печати. "
+                         "Проверьте масштаб/единицы.",
+                   "Size %.2f×%.2f×%.2f m is too large for printing. "
+                   "Check scale/units.") % (dims[0], dims[1], dims[2]))
+    if mn < 0.002:
+        return (_t(None, "Габариты %.3f×%.3f×%.3f м — слишком мелко. "
+                         "Проверьте масштаб/единицы.",
+                   "Size %.3f×%.3f×%.3f m is too small. "
+                   "Check scale/units.") % (dims[0], dims[1], dims[2]))
+    return ""
+
+
+class DRAFT_OT_print3d_hollow(Operator):
+    bl_idname = "draft.print3d_hollow"
+    bl_label = "Поднутрение"
+    bl_description = ("Открыть штатный диалог Hollow (значения по умолчанию "
+                      "Blender). Hollow — неразрушающий модификатор: чтобы "
+                      "изменить сам меш, нажмите «Применить»")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def _check(self, context):
+        obj = _mesh_target(self, context)
+        if obj is None:
+            return None
+        warn = _print3d_scale_warning(obj)
+        if warn:
+            # Одноразовое предупреждение при нажатии, без постоянной
+            # аннотации в N-панели. Не блокирует диалог.
+            self.report({'WARNING'}, warn)
+        return obj
+
+    def invoke(self, context, event):
+        if self._check(context) is None:
+            return {'CANCELLED'}
+        try:
+            # Без offset/voxel_size — Blender показывает свои значения
+            # по умолчанию (1.0 м / 1.0 м), как штатный оператор.
+            return bpy.ops.mesh.print3d_hollow('INVOKE_DEFAULT')
+        except Exception as ex:
+            self.report({'ERROR'}, str(ex))
+            return {'CANCELLED'}
+
+    def execute(self, context):
+        if self._check(context) is None:
+            return {'CANCELLED'}
+        try:
+            result = bpy.ops.mesh.print3d_hollow('EXEC_DEFAULT')
+            if result == {'FINISHED'}:
+                self.report({'INFO'},
+                            "Hollow создан модификатором — нажмите «Применить» "
+                            "в модификаторах, чтобы изменить меш")
+            return result
+        except Exception as ex:
+            self.report({'ERROR'}, str(ex))
+            return {'CANCELLED'}
+
+
 def _draw_print3d(box, s, context, params, prefs):
     if 'print3d_hollow' in dir(bpy.ops.mesh):
         col = box.column(align=True)
-        col.operator("mesh.print3d_hollow", text=_t(prefs, "Поднутрение", "Hollow"))
+        col.operator("draft.print3d_hollow", text=_t(prefs, "Поднутрение", "Hollow"))
         col.operator("mesh.print3d_clean_non_manifold",
                      text=_t(prefs, "Сделать развёртываемой", "Make manifold"))
     else:
@@ -5377,6 +5515,78 @@ def _draw_colors(box, s, context, params, prefs):
     row.menu("DRAFT_MT_remove_color", text="", icon='REMOVE')
     box.operator("draft.clear_color", text=_t(prefs, "Сбросить цвет", "Clear color"))
     box.prop(s, "obj_alpha", text=_t(prefs, "Прозрачность", "Opacity"), slider=True)
+
+
+def _draw_no_active_object(box, prefs):
+    box.label(text=_t(prefs, "Нет активного объекта", "No active object"), icon='INFO')
+
+
+def _draw_axis_fields(box, obj, prop_name, labels):
+    row = box.row(align=True)
+    for idx, label in enumerate(labels):
+        row.prop(obj, prop_name, index=idx, text=label)
+
+
+def _draw_loc(box, s, context, params, prefs):
+    obj = getattr(context, "active_object", None)
+    if obj is None or not hasattr(obj, "location"):
+        _draw_no_active_object(box, prefs)
+        return
+    _draw_axis_fields(box, obj, "location", ("X", "Y", "Z"))
+
+
+def _draw_rot(box, s, context, params, prefs):
+    obj = getattr(context, "active_object", None)
+    if obj is None or not hasattr(obj, "rotation_mode"):
+        _draw_no_active_object(box, prefs)
+        return
+    mode = getattr(obj, "rotation_mode", 'XYZ')
+    box.prop(obj, "rotation_mode", text="")
+    if mode == 'QUATERNION':
+        row = box.row(align=True)
+        row.prop(obj, "rotation_quaternion", index=0, text="W")
+        row.prop(obj, "rotation_quaternion", index=1, text="X")
+        row = box.row(align=True)
+        row.prop(obj, "rotation_quaternion", index=2, text="Y")
+        row.prop(obj, "rotation_quaternion", index=3, text="Z")
+    elif mode == 'AXIS_ANGLE':
+        row = box.row(align=True)
+        row.prop(obj, "rotation_axis_angle", index=0,
+                 text=_t(prefs, "Угол", "Angle"))
+        row.prop(obj, "rotation_axis_angle", index=1, text="X")
+        row = box.row(align=True)
+        row.prop(obj, "rotation_axis_angle", index=2, text="Y")
+        row.prop(obj, "rotation_axis_angle", index=3, text="Z")
+    else:
+        _draw_axis_fields(box, obj, "rotation_euler", ("X", "Y", "Z"))
+
+
+def _draw_scale(box, s, context, params, prefs):
+    obj = getattr(context, "active_object", None)
+    if obj is None or not hasattr(obj, "scale"):
+        _draw_no_active_object(box, prefs)
+        return
+    _draw_axis_fields(box, obj, "scale", ("X", "Y", "Z"))
+
+
+def _draw_modifiers(box, s, context, params, prefs):
+    obj = getattr(context, "active_object", None)
+    if obj is None or not hasattr(obj, "modifiers"):
+        _draw_no_active_object(box, prefs)
+        return
+    modifiers = list(obj.modifiers)
+    row = box.row(align=True)
+    if not modifiers:
+        row.label(text=_t(prefs, "Применены", "Applied"), icon='CHECKMARK')
+        return
+    row.alert = True
+    row.label(
+        text=_t(prefs, "Не применены: %d" % len(modifiers),
+                "Not applied: %d" % len(modifiers)),
+        icon='ERROR')
+    col = box.column(align=True)
+    for modifier in modifiers:
+        col.label(text=modifier.name, icon='MODIFIER')
 
 
 _HIDDEN_TABS = {}
@@ -6273,6 +6483,33 @@ class DRAFT_OT_quick_edge_mark(Operator):
 
 # --- само Q-меню -------------------------------------------------------------
 
+def _qk_enum_identifier(rna_prop, value):
+    """Преобразовать сохранённое в Избранном число enum в identifier.
+
+    Blender хранит у enum-свойства значение пункта (item.value), а не его
+    индекс. Для asset_library_type это критично: значение 3 — это ESSENTIALS,
+    а третий элемент списка — уже ONLINE_ESSENTIALS. Раньше путались индексы
+    и значения, из-за чего кисти из Избранного не активировались.
+    """
+    try:
+        items = list(rna_prop.enum_items)
+    except Exception:
+        return value
+    try:
+        v = int(value)
+    except Exception:
+        return value
+    for item in items:
+        try:
+            if int(getattr(item, "value", -999999)) == v:
+                return item.identifier
+        except Exception:
+            continue
+    if 0 <= v < len(items):
+        return items[v].identifier
+    return value
+
+
 def _qk_set_op_props(op, props, rna_type=None):
     for k, v in (props or {}).items():
         try:
@@ -6286,9 +6523,7 @@ def _qk_set_op_props(op, props, rna_type=None):
                 rna_prop = None
             if (rna_prop is not None and rna_prop.type == 'ENUM'
                     and isinstance(v, int)):
-                items = list(rna_prop.enum_items)
-                if 0 <= v < len(items):
-                    v = items[v].identifier
+                v = _qk_enum_identifier(rna_prop, v)
             setattr(op, k, v)
         except Exception:
             pass
@@ -6317,12 +6552,7 @@ def _qk_call_std(item, context=None):
             except Exception:
                 rp = None
             if rp is not None and rp.type == 'ENUM' and isinstance(v, int):
-                try:
-                    items = list(rp.enum_items)
-                    if 0 <= v < len(items):
-                        v = items[v].identifier
-                except Exception:
-                    pass
+                v = _qk_enum_identifier(rp, v)
             kwargs[k] = v
         op(**kwargs)
         return True
@@ -6627,6 +6857,18 @@ _QK_PROP_NAMES = {
     "show_extra_edge_length": "Длина ребра",
     "quick_crease": "Складка",
 }
+# Короткие подписи для свойств, которые Blender сам добавляет в Избранное
+# с сырым путём (scene.tool_settings.use_snap и т.п.). Это только отображение:
+# в Quick Favorites и в qk_items ничего не переименовывается.
+_QK_PRETTY = {
+    "use_proportional_edit": "Пропорц.",
+    "use_proportional_edit_objects": "Пропорц. (объекты)",
+    "show_extra_edge_length": "Длина ребра",
+    "show_face_orientation": "Ориентация граней",
+    "show_stats": "Статистика",
+    "quick_crease": "Складка",
+    "use_snap": "Привязка",
+}
 _QK_CTX_NAMES = {
     "mesh_edit": "Редактирование",
     "objectmode": "Объект",
@@ -6823,6 +7065,84 @@ def _qk_op_display(op_idname, fallback=""):
     return fallback
 
 
+_QK_RAW_LABEL_RE = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")
+
+
+def _qk_looks_raw_label(text):
+    """Похоже ли название на служебный путь/id, а не на подпись для человека."""
+    text = (text or "").strip()
+    if not text:
+        return False
+    return bool(_QK_RAW_LABEL_RE.match(text)) or "_OT_" in text or "_MT_" in text
+
+
+def _qk_prop_display(path, prop_id, fallback=""):
+    """Подпись свойства для Q: словарь → имя из RNA → аккуратный запасной вариант.
+
+    Важно: это только отображаемое имя. Данные Quick Favorites и ключи
+    qk_items не меняются.
+    """
+    prop_id = str(prop_id or "")
+    if prop_id in _QK_PRETTY:
+        return _QK_PRETTY[prop_id]
+    fallback = str(fallback or "").strip()
+    if fallback and not _qk_looks_raw_label(fallback):
+        return fallback
+    try:
+        target = _qk_prop_target(bpy.context, path)
+        prop = target.bl_rna.properties.get(prop_id) if target is not None else None
+        nm = getattr(prop, "name", "") if prop is not None else ""
+        if nm and not _qk_looks_raw_label(nm) and nm != prop_id:
+            return nm
+    except Exception:
+        pass
+    nice = prop_id.replace("_", " ").strip()
+    if nice:
+        return nice[0].upper() + nice[1:]
+    return "Свойство"
+
+
+def _qk_op_label(op_idname, fallback=""):
+    fallback = str(fallback or "").strip()
+    if fallback and fallback != op_idname and not _qk_looks_raw_label(fallback):
+        return fallback
+    return _qk_op_display(op_idname, fallback or op_idname)
+
+
+def _qk_menu_display(menu_idname, fallback=""):
+    fallback = str(fallback or "").strip()
+    if fallback and not _qk_looks_raw_label(fallback):
+        return fallback
+    txt = str(menu_idname or fallback or "")
+    for prefix in ("TOPBAR_MT_", "VIEW3D_MT_", "SCREEN_MT_", "MESH_MT_",
+                   "OBJECT_MT_", "NODE_MT_"):
+        if txt.startswith(prefix):
+            txt = txt[len(prefix):]
+            break
+    txt = txt.replace("_MT_", " ").replace("_", " ").strip()
+    return txt[:1].upper() + txt[1:] if txt else "Меню"
+
+
+def _qk_entry_label(item):
+    """Единая безопасная подпись для элемента Избранного (без сырых путей)."""
+    try:
+        typ = item.get("type")
+        fallback = item.get("display") or item.get("name") or ""
+        if typ == 4:
+            return _qk_prop_display(item.get("path", ""),
+                                    item.get("prop_id", ""), fallback)
+        if typ == 2:
+            return _qk_op_label(item.get("op_id", ""), fallback)
+        if typ == 3:
+            return _qk_menu_display(item.get("mt", ""), fallback)
+        if typ == 1:
+            return "—"
+        return fallback or "?"
+    except Exception:
+        return item.get("display") or item.get("name") or "?"
+
+
 def _qk_menus():
     try:
         off = _qk_offset()
@@ -6851,7 +7171,6 @@ def _qk_menus():
                     oid = bytes(op.op_idname).split(b"\0")[0].decode("ascii", "replace")
                     entry["op_id"] = oid
                     entry["props"] = _qk_op_props(op.prop)
-                    entry["display"] = _qk_op_display(oid, name) if name == oid else name
                     base_key = "op|%s|%s" % (oid, name)
                 elif typ == 4:
                     pr = _QK_ItemProp.from_address(it)
@@ -6873,8 +7192,7 @@ def _qk_menus():
                 cnt = used.get(base_key, 0)
                 used[base_key] = cnt + 1
                 entry["key"] = base_key if cnt == 0 else "%s#%d" % (base_key, cnt)
-                if not entry.get("display"):
-                    entry["display"] = entry.get("name", "")
+                entry["display"] = _qk_entry_label(entry)
                 items.append(entry)
                 it = base.next
                 k += 1
@@ -7378,6 +7696,7 @@ def _capture_addon_prefs():
             data["items"][iid] = {
                 "visible": bool(getattr(prefs, "item_%s_visible" % iid, True)),
                 "params": bool(getattr(prefs, "item_%s_params" % iid, False)),
+                "notitle": bool(getattr(prefs, "item_%s_notitle" % iid, False)),
                 "order": int(getattr(prefs, "item_%s_order" % iid, 0)),
                 "tab": str(getattr(prefs, "item_%s_tab" % iid, "tab1")),
             }
@@ -7411,7 +7730,8 @@ def _restore_addon_prefs(data):
             nt.collapsed = t["collapsed"]
         for iid, vals in data.get("items", {}).items():
             for prop, key in (("visible", "visible"), ("params", "params"),
-                              ("order", "order"), ("tab", "tab")):
+                              ("notitle", "notitle"), ("order", "order"),
+                              ("tab", "tab")):
                 try:
                     setattr(prefs, "item_%s_%s" % (iid, prop), vals[key])
                 except Exception:
@@ -7911,7 +8231,16 @@ class DRAFT_OT_quick_crease_read(Operator):
         return {'FINISHED'}
 
 
-def _qk_collect(ctx):
+def _qk_pretty_item(it):
+    """Подставить безопасную подпись, не меняя сам элемент Избранного."""
+    try:
+        it["display"] = _qk_entry_label(it)
+    except Exception:
+        pass
+    return it
+
+
+def _qk_collect_raw(ctx):
     out = []
     for m in _qk_menus():
         if m.get("context") != ctx or m.get("space") not in (1, 21, 4):
@@ -7920,7 +8249,14 @@ def _qk_collect(ctx):
         for it in m.get("items", []):
             out.append({"key": mk + "||" + it.get("key", ""),
                         "item_key": it.get("key", ""),
-                        "std": it, "menu_key": mk})
+                        "std": _qk_pretty_item(it), "menu_key": mk})
+    return out
+
+
+def _qk_collect(ctx):
+    out = _qk_collect_raw(ctx)
+    if not out and ctx == "sculpt_mode":
+        out = _qk_collect_raw("objectmode")
     return out
 
 
@@ -8042,18 +8378,35 @@ def _qk_sync_items():
     prefs = _prefs(bpy.context)
     if prefs is None or prefs is _FALLBACK:
         return
+    menus = _qk_menus()
+    if not menus:
+        return
+    # Собираем Избранное по контекстам (Object, Edit, Sculpt, ...), а не
+    # только по двум старым. Раньше sculpt_mode не синхронизировался: в
+    # qk_items оставались устаревшие строки, и Q в Sculpt был пустым.
+    groups = {}
+    for m in menus:
+        if m.get("space") not in (1, 21, 4):
+            continue
+        ctx = m.get("context") or "objectmode"
+        bucket = groups.setdefault(ctx, {})
+        mk = _qk_menu_key(m)
+        for it in m.get("items", []):
+            key = mk + "||" + it.get("key", "")
+            bucket.setdefault(key, it)
     coll = prefs.qk_items
-    for ctx in ("mesh_edit", "objectmode"):
-        std = _qk_collect(ctx)
+    for ctx, items_map in groups.items():
+        std = [{"key": key, "std": it} for key, it in items_map.items()]
         if not std:
             continue
-        std_keys = {x["key"] for x in std}
+        had_existing = any(e.context == ctx for e in coll)
+        std_keys = set(items_map)
         for i in range(len(coll) - 1, -1, -1):
             e = coll[i]
             if e.context == ctx and e.key not in std_keys:
                 coll.remove(i)
         existing = {e.key: e for e in coll if e.context == ctx}
-        if not existing:
+        if not existing and not had_existing:
             legacy = _qk_legacy_slots(ctx, std)
             rows = []
             for i, it in enumerate(std):
@@ -8071,7 +8424,7 @@ def _qk_sync_items():
                 e.order = i
             continue
         # Старые данные 0.9.4/0.9.5: слоты → порядок/видимость.
-        if all(e.order == 0 for e in existing.values()) and any(
+        if existing and all(e.order == 0 for e in existing.values()) and any(
                 e.slot != '0' for e in existing.values()):
             for e in existing.values():
                 try:
@@ -8113,20 +8466,52 @@ def _qk_slot_map(ctx, prefs):
     return out
 
 
+def _qk_view_pairs(ctx, prefs, skip_sep=False):
+    """Строки qk_items, которым соответствует реальный пункт Избранного."""
+    std = _qk_collect(ctx)
+    by_key = {x["key"]: x for x in std}
+    rows = [e for e in prefs.qk_items if e.context == ctx]
+    rows.sort(key=lambda e: (e.order, e.key))
+    pairs = []
+    for e in rows:
+        x = by_key.get(e.key)
+        if x is None:
+            continue
+        if skip_sep and x["std"].get("type") == 1:
+            continue
+        pairs.append((e, x))
+    return std, rows, pairs
+
+
+def _qk_view(ctx, prefs, skip_sep=False):
+    """Вернуть строки для режима, с запасным показом Object-избранного в Sculpt.
+
+    Fallback срабатывает только когда в режиме действительно нет ни одного
+    соответствующего пункта (а не когда устарели строки qk_items).
+    """
+    std, rows, pairs = _qk_view_pairs(ctx, prefs, skip_sep)
+    if not pairs and ctx == "sculpt_mode":
+        ctx = "objectmode"
+        std, rows, pairs = _qk_view_pairs(ctx, prefs, skip_sep)
+    return ctx, std, rows, pairs
+
+
 def _qk_draw_slots(layout, context, prefs):
     try:
         layout.operator_context = 'INVOKE_DEFAULT'
     except Exception:
         pass
-    ctx = _qk_current_ctx(context)
-    std = _qk_collect(ctx)
-    by_key = {x["key"]: x for x in std}
-    rows = [e for e in prefs.qk_items if e.context == ctx and e.visible]
-    rows.sort(key=lambda e: (e.order, e.key))
+    ctx, std, rows, pairs = _qk_view(_qk_current_ctx(context), prefs)
+    # Если все скульптурные кнопки выключены, Q не должен оставаться пустым:
+    # показываем Object-избранное, как и в исходном fallback. Редактор Q при
+    # этом продолжает показывать скрытые строки Sculpt, чтобы их можно было
+    # вернуть.
+    if ctx == "sculpt_mode" and not any(e.visible for e, _x in pairs):
+        ctx = "objectmode"
+        std, rows, pairs = _qk_view_pairs(ctx, prefs)
     drew = False
-    for e in rows:
-        x = by_key.get(e.key)
-        if x is None:
+    for e, x in pairs:
+        if not e.visible:
             continue
         label = x["std"].get("display") or x["std"].get("name", "") or e.original
         if _qk_draw_item(layout, x["std"], label, context, run_ctx=ctx, run_key=e.key):
@@ -8154,6 +8539,7 @@ class DRAFT_OT_qk_set_ctx(Operator):
 class DRAFT_OT_qk_shift(Operator):
     bl_idname = "brekhilda.qk_shift"
     bl_label = "Переставить кнопку Q"
+    bl_description = "Поменять местами с соседней кнопкой в Избранном"
     bl_options = {'REGISTER'}
 
     context_key: StringProperty(default="mesh_edit")
@@ -8174,9 +8560,19 @@ class DRAFT_OT_qk_shift(Operator):
         if idx < 0:
             return {'CANCELLED'}
         j = idx + self.direction
+        # Скрытые кнопки не видны в Q, поэтому для видимой строки ищем
+        # ближайшую видимую в нужном направлении. Иначе стрелка меняет
+        # порядок с невидимой строкой, и в Q ничего не меняется.
+        if rows[idx].visible:
+            while 0 <= j < len(rows) and not rows[j].visible:
+                j += self.direction
         if j < 0 or j >= len(rows):
             return {'CANCELLED'}
-        rows[idx].order, rows[j].order = rows[j].order, rows[idx].order
+        # Меняем местами строки, а потом заново нумеруем порядок.
+        # Так перестановка работает, даже если в старых данных order совпадал.
+        rows[idx], rows[j] = rows[j], rows[idx]
+        for i, e in enumerate(rows):
+            e.order = i
         _qk_save_userpref()
         _quick_redraw()
         return {'FINISHED'}
@@ -8263,23 +8659,12 @@ class DRAFT_MT_qk_row(Menu):
 
 def _qk_draw_editor(layout, context, prefs):
     _qk_sync_items()
-    ctx = _qk_current_ctx(context)
-    if ctx not in ("mesh_edit", "objectmode"):
-        layout.label(text=_t(prefs, "Скульпт: Q остаётся стандартным.",
-                             "Sculpt: Q stays standard."), icon='INFO')
-        return
-    std = [x for x in _qk_collect(ctx) if x["std"].get("type") != 1]
-    by_key = {x["key"]: x for x in std}
-    rows = [e for e in prefs.qk_items if e.context == ctx]
-    rows.sort(key=lambda e: (e.order, e.key))
-    if not rows:
+    ctx, std, rows, pairs = _qk_view(_qk_current_ctx(context), prefs, True)
+    if not pairs:
         layout.label(text=_t(prefs, "В этом режиме нет кнопок Избранного",
                              "No favorites in this mode"), icon='INFO')
         return
-    for e in rows:
-        x = by_key.get(e.key)
-        if x is None:
-            continue
+    for e, x in pairs:
         row = layout.row(align=True)
         op = row.operator("brekhilda.qk_toggle",
                           text=x["std"].get("display") or x["std"].get("name", ""),
@@ -8359,6 +8744,10 @@ _ITEM_DRAW = {
     'tabs': _draw_tabs_item,
     'mold': _draw_mold,
     'quick': _draw_quick,
+    'loc': _draw_loc,
+    'rot': _draw_rot,
+    'scale': _draw_scale,
+    'modifiers': _draw_modifiers,
 }
 
 
@@ -8522,7 +8911,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.25")
+        self.layout.label(text="Brekhilda 0.9.37")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)
@@ -8572,13 +8961,14 @@ class DRAFT_PT_panel(Panel):
             tab_items.sort(key=lambda x: x[0])
             for _o, iid, ru, en in tab_items:
                 ibox = layout.box()
-                row = ibox.row(align=True)
-                row.operator("draft.info_%s" % iid,
-                             text=_item_ui_name(prefs, iid, ru, en),
-                             emboss=False)
-                if iid == 'mold':
-                    row.operator("brekhilda.mn_settings", text="",
-                                 icon='PREFERENCES', emboss=False)
+                if not bool(getattr(prefs, "item_%s_notitle" % iid, False)):
+                    row = ibox.row(align=True)
+                    row.operator("draft.info_%s" % iid,
+                                 text=_item_ui_name(prefs, iid, ru, en),
+                                 emboss=False)
+                    if iid == 'mold':
+                        row.operator("brekhilda.mn_settings", text="",
+                                     icon='PREFERENCES', emboss=False)
                 fn = _ITEM_DRAW.get(iid)
                 if fn is not None:
                     p = (bool(getattr(prefs, "item_%s_params" % iid, False))
@@ -8598,23 +8988,26 @@ class DRAFT_OT_ui_settings(Operator):
 
 def _settings_columns(layout):
     row = layout.row(align=True)
-    s1 = row.split(factor=0.12)
+    s1 = row.split(factor=0.10)
     c1 = s1.column(align=True)
     rest = s1.column(align=True)
-    s2 = rest.split(factor=0.38)
+    s2 = rest.split(factor=0.2889)
     c2 = s2.column(align=True)
     rest2 = s2.column(align=True)
-    s3 = rest2.split(factor=0.22)
+    s3 = rest2.split(factor=0.1406)
     c3 = s3.column(align=True)
     rest3 = s3.column(align=True)
-    s4 = rest3.split(factor=0.50)
+    s4 = rest3.split(factor=0.2909)
     c4 = s4.column(align=True)
-    c5 = s4.column(align=True)
-    return c1, c2, c3, c4, c5
+    rest4 = s4.column(align=True)
+    s5 = rest4.split(factor=0.3590)
+    c5 = s5.column(align=True)
+    c6 = s5.column(align=True)
+    return c1, c2, c3, c4, c5, c6
 
 
 def _draw_settings_item(cols, prefs, iid, ru, en):
-    c1, c2, c3, c4, c5 = cols
+    c1, c2, c3, c4, c5, c6 = cols
 
     arow = c1.row(align=True)
     arow.alignment = 'CENTER'
@@ -8635,7 +9028,11 @@ def _draw_settings_item(cols, prefs, iid, ru, en):
     srow.alignment = 'CENTER'
     srow.prop(prefs, "item_%s_visible" % iid, text="")
 
-    prow = c4.row(align=True)
+    trow = c4.row(align=True)
+    trow.alignment = 'CENTER'
+    trow.prop(prefs, "item_%s_notitle" % iid, text="")
+
+    prow = c5.row(align=True)
     prow.alignment = 'CENTER'
     if _ITEM_HAS_PARAMS.get(iid, False):
         prow.prop(prefs, "item_%s_params" % iid, text="")
@@ -8643,9 +9040,9 @@ def _draw_settings_item(cols, prefs, iid, ru, en):
     tid = getattr(prefs, "item_%s_tab" % iid, "")
     tab_obj = next((t for t in prefs.tabs if t.tab_id == tid), None)
     tname = _tab_title(prefs, tab_obj) if tab_obj else "—"
-    trow = c5.row(align=True)
-    trow.alignment = 'CENTER'
-    op = trow.operator("draft.item_tab", text=tname)
+    tabrow = c6.row(align=True)
+    tabrow.alignment = 'CENTER'
+    op = tabrow.operator("draft.item_tab", text=tname)
     op.item = iid
 
 
@@ -8654,7 +9051,7 @@ class DRAFT_PT_settings(Panel):
     bl_idname = "DRAFT_PT_settings"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'WINDOW'
-    bl_ui_units_x = 24
+    bl_ui_units_x = 30
 
     def draw(self, context):
         try:
@@ -8674,7 +9071,7 @@ class DRAFT_PT_settings(Panel):
             layout.operator("draft.add_tab",
                             text=_t(prefs, "+ Вкладка", "+ Tab"))
             layout.separator()
-            h1, h2, h3, h4, h5 = _settings_columns(layout)
+            h1, h2, h3, h4, h5, h6 = _settings_columns(layout)
             hr = h1.row(align=True)
             hr.alignment = 'CENTER'
             hr.label(text="↑↓")
@@ -8686,8 +9083,11 @@ class DRAFT_PT_settings(Panel):
             hr.label(text=_t(prefs, "Показ", "Show"))
             hr = h4.row(align=True)
             hr.alignment = 'CENTER'
-            hr.label(text=_t(prefs, "Параметры", "Params"))
+            hr.label(text=_t(prefs, "Без названия", "No title"))
             hr = h5.row(align=True)
+            hr.alignment = 'CENTER'
+            hr.label(text=_t(prefs, "Параметры", "Params"))
+            hr = h6.row(align=True)
             hr.alignment = 'CENTER'
             hr.label(text=_t(prefs, "Вкладка", "Tab"))
 
@@ -9819,6 +10219,7 @@ _classes = (
     DRAFT_OT_skirt_grow,
     DRAFT_OT_skirt_rebuild,
     DRAFT_OT_remesh_target,
+    DRAFT_OT_print3d_hollow,
     DRAFT_OT_simplify,
     DRAFT_OT_smooth_red,
     DRAFT_OT_mn_settings,
@@ -9855,6 +10256,11 @@ _classes = (
 
 
 def _quick_remove_keymap():
+    """Убрать только наши Q-привязки и вернуть стандартные Q.
+
+    Старый вариант обходил ВСЕ keymap'ы и падал при выходе из Blender на
+    невалидном элементе. Теперь снимаем только то, что добавили сами.
+    """
     for km, kmi in list(_QUICK_KM):
         try:
             km.keymap_items.remove(kmi)
@@ -9867,21 +10273,6 @@ def _quick_remove_keymap():
         except Exception:
             pass
     _QK_STD_DISABLED.clear()
-    # убрать старую привязку Q из прошлых версий
-    try:
-        for kc in bpy.context.window_manager.keyconfigs:
-            for km in kc.keymaps:
-                for kmi in list(km.keymap_items):
-                    try:
-                        pn = getattr(kmi.properties, "name", "")
-                        if pn in ("BREKHILDA_MT_quick", "DRAFT_PT_quick_menu"):
-                            km.keymap_items.remove(kmi)
-                    except Exception:
-                        pass
-        bpy.context.window_manager.keyconfigs.update()
-    except Exception:
-        pass
-
 
 def _quick_refresh_keymap():
     _quick_remove_keymap()
@@ -9966,23 +10357,25 @@ def _quick_refresh_keymap():
                 pass
             _QUICK_KM.append((km, kmi))
 
-        # Отключить стандартное Q в Window (оно перехватывает нажатие раньше).
+        # Отключить стандартное Q в Window и Sculpt — иначе оно перехватывает
+        # нажатие раньше нашего Q-меню.
         for kc in (kcs.default, kcs.user, kcs.addon):
             if kc is None:
                 continue
-            km = kc.keymaps.get("Window")
-            if km is None:
-                continue
-            for kmi in list(km.keymap_items):
-                try:
-                    if (kmi.type == 'Q' and kmi.value == 'PRESS'
-                            and not (kmi.ctrl or kmi.shift or kmi.alt)
-                            and getattr(kmi.properties, "name", "") == "SCREEN_MT_user_menu"):
-                        _QK_STD_DISABLED.append((kmi, bool(kmi.active)))
-                        kmi.active = False
-                except Exception:
-                    pass
-        # Q во всех областях — наше меню; в скульптуре стандартное Q остаётся.
+            for km_name in ("Window", "Sculpt"):
+                km = kc.keymaps.get(km_name)
+                if km is None:
+                    continue
+                for kmi in list(km.keymap_items):
+                    try:
+                        if (kmi.type == 'Q' and kmi.value == 'PRESS'
+                                and not (kmi.ctrl or kmi.shift or kmi.alt)
+                                and getattr(kmi.properties, "name", "") == "SCREEN_MT_user_menu"):
+                            _QK_STD_DISABLED.append((kmi, bool(kmi.active)))
+                            kmi.active = False
+                    except Exception:
+                        pass
+        # Q во всех областях, включая Sculpt — наше меню.
         # Q вешаем в default-карту Window (и 3D View): addon/user-карта Window
         # в 5.3 не срабатывала для Q и/или подменяла стандартные Window-items.
         # Default-карта уже содержит Ctrl+S и info.reports_display_update —
@@ -10073,6 +10466,61 @@ def _init_native_autosave_timer():
     except Exception:
         pass
     return None
+
+
+def _sculpt_keymap_broken():
+    """Вернуть пользовательскую карту Sculpt, если она осталась без LMB-кисти.
+
+    Старые эксперименты с Q-меню могли сохранить в профиле карту Sculpt,
+    состоящую только из стандартного Q. В таком случае мышь в Sculpt не
+    запускает brush_stroke (при этом остальное в Blender работает).
+    """
+    try:
+        kcs = bpy.context.window_manager.keyconfigs
+        uk = kcs.user
+        if uk is None:
+            return None
+        km = uk.keymaps.get("Sculpt")
+        if km is None:
+            return None
+        items = list(km.keymap_items)
+        if not items:
+            return None
+        for kmi in items:
+            try:
+                if (kmi.type == 'LEFTMOUSE'
+                        and kmi.idname == 'sculpt.brush_stroke'):
+                    return None
+            except Exception:
+                pass
+        if all(kmi.type == 'Q' for kmi in items):
+            return km
+    except Exception:
+        pass
+    return None
+
+
+def _heal_sculpt_keymap():
+    """Восстановить стандартную пользовательскую карту Sculpt.
+
+    keymap_restore работает только с контекстом конкретной карты, поэтому
+    вызываем его через temp_override. В background-режиме Sculpt-карта пуста,
+    поэтому починка должна выполняться в обычном (GUI) запуске Blender.
+    """
+    km = _sculpt_keymap_broken()
+    if km is None:
+        return
+    try:
+        with bpy.context.temp_override(keymap=km):
+            bpy.ops.preferences.keymap_restore()
+        bpy.context.window_manager.keyconfigs.update()
+        try:
+            bpy.ops.wm.save_userpref()
+        except Exception:
+            pass
+        print("Brekhilda: восстановлена пользовательская карта Sculpt")
+    except Exception as ex:
+        print("Brekhilda Sculpt keymap heal failed:", ex)
 
 
 def register():

@@ -21,9 +21,9 @@ Panel: 3D Viewport > N > "Brekhilda" tab.
 """
 
 bl_info = {
-    "name": "Brekhilda 0.9.40",
+    "name": "Brekhilda 0.9.41",
     "author": "Menhaiez",
-    "version": (0, 9, 40),
+    "version": (0, 9, 41),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Brekhilda",
     "description": "Multifunctional Blender add-on/modifier for 3D printing and mold milling",
@@ -4817,14 +4817,15 @@ _ITEM_HINTS = {
     'modifiers': (
         "Показывает, остались ли у выделенных мешей неприменённые модификаторы "
         "и трансформации (поворот, масштаб). Статус общий по всем выделенным "
-        "мешам. Кнопки ниже применяют модификаторы, применяют поворот и масштаб "
-        "у каждого выделенного меша по отдельности, а также переносят начало "
-        "координат (пивот) каждого меша в центр масс его геометрии.",
+        "мешам. Кнопки «Применить модификаторы» и «Применить трансформации» "
+        "подсвечиваются синим, когда есть что применить, и работают с каждым "
+        "выделенным мешем по отдельности. Кнопка «Пивот → центр масс» переносит "
+        "начало координат каждого меша в центр масс его геометрии.",
         "Shows whether the selected meshes still have unapplied modifiers or "
         "transforms (rotation, scale); the status covers the whole selection. "
-        "The buttons below apply modifiers, apply rotation and scale to each "
-        "selected mesh individually, and move each mesh origin (pivot) to its "
-        "own geometry center of mass."),
+        "The Apply modifiers and Apply transforms buttons light up blue when "
+        "there is something to apply and work on each selected mesh individually. "
+        "Pivot to center of mass moves each mesh origin to its own geometry center."),
 }
 
 
@@ -5689,10 +5690,6 @@ def _draw_modifiers(box, s, context, params, prefs):
         if remaining > 0:
             col.label(text=_t(prefs, "… и ещё %d" % remaining,
                               "… and %d more" % remaining))
-    else:
-        row = box.row(align=True)
-        row.label(text=_t(prefs, "Модификаторы применены", "Modifiers applied"),
-                  icon='CHECKMARK')
 
     if trans_items:
         trow = box.row(align=True)
@@ -5720,23 +5717,21 @@ def _draw_modifiers(box, s, context, params, prefs):
                 tcol.label(
                     text=_t(prefs, "масштаб", "scale") if part == "scale"
                     else _t(prefs, "поворот", "rotation"))
-    else:
-        trow = box.row(align=True)
-        trow.label(text=_t(prefs, "Трансформации применены", "Transforms applied"),
-                   icon='CHECKMARK')
     actions = box.column(align=True)
     apply_modifiers_row = actions.row(align=True)
     apply_modifiers_row.enabled = bool(mod_items)
-    apply_modifiers_row.operator("draft.apply_all_modifiers",
-                                 text=_t(prefs, "Применить модификаторы",
-                                         "Apply modifiers"),
-                                 icon='CHECKMARK')
+    apply_modifiers_op = apply_modifiers_row.operator(
+        "draft.apply_all_modifiers",
+        text=_t(prefs, "Применить модификаторы", "Apply modifiers"),
+        icon='MODIFIER')
+    apply_modifiers_op.depress = bool(mod_items)
     apply_transforms_row = actions.row(align=True)
     apply_transforms_row.enabled = bool(trans_items)
-    apply_transforms_row.operator("draft.apply_transforms",
-                                  text=_t(prefs, "Применить трансформации",
-                                          "Apply transforms"),
-                                  icon='ORIENTATION_GLOBAL')
+    apply_transforms_op = apply_transforms_row.operator(
+        "draft.apply_transforms",
+        text=_t(prefs, "Применить трансформации", "Apply transforms"),
+        icon='ORIENTATION_GLOBAL')
+    apply_transforms_op.depress = bool(trans_items)
     actions.operator("draft.origin_to_mass",
                      text=_t(prefs, "Пивот → центр масс",
                              "Pivot → center of mass"),
@@ -9246,7 +9241,7 @@ class DRAFT_PT_panel(Panel):
     bl_category = "Brekhilda"
 
     def draw_header(self, context):
-        self.layout.label(text="Brekhilda 0.9.40")
+        self.layout.label(text="Brekhilda 0.9.41")
 
     def draw_header_preset(self, context):
         row = self.layout.row(align=True)

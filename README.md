@@ -3,7 +3,7 @@
 **Blender-аддон, который начинался как heightfield-фаска для 3-осевой фрезеровки, а вырос в набор инструментов для подготовки моделей к 3D-печати, молдам и лазерной гравировке.**
 
 ![Blender](https://img.shields.io/badge/Blender-4.2%2B%20%7C%205.2%20%7C%205.3-orange)
-![Version](https://img.shields.io/badge/version-0.9.40-blue)
+![Version](https://img.shields.io/badge/version-0.9.41-blue)
 ![Status](https://img.shields.io/badge/status-beta-yellow)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
@@ -14,6 +14,15 @@
 Ребята, получился, как мне кажется, интересный аддон с удобной кастомизацией: модули можно **включать и отключать под себя**, скрывать и показывать их настройки, раскладывать по своим вкладкам, настраивать N-панель и Q-меню. Есть модули, которые упрощают ориентацию среди множества моделей в сцене благодаря покраске, модуль размеров, лазерная гравировка и многое другое.
 
 > **Если ты что-то добавишь, найдёшь баг или придумаешь, как сделать лучше — делись наработками и идеями.** Мне важно, чтобы аддон рос не только моими руками. Лучшие идеи и модули будут вливаться в Brekhilda; пиши в Issues, присылай Pull Request или просто рассказывай, как ты используешь аддон.
+
+---
+
+## Что нового в 0.9.41
+
+- Убраны строки-статусы с галочками «Модификаторы применены» и «Трансформации применены». Когда применять нечего, плитка остаётся компактной: обе кнопки применения просто неактивны.
+- Кнопки **«Применить модификаторы»** и **«Применить трансформации»** теперь **горят синим**, когда есть что применить. Если для одной из них работы нет — она серая и неактивна.
+- Красные предупреждения с количеством и именами (модификаторы, объекты, масштаб/поворот) остались — они показывают, что именно ждёт применения.
+- Работа по всем выделенным мешам из 0.9.40 сохранена; «Пивот → центр масс» не менялся.
 
 ---
 
@@ -142,11 +151,11 @@
 
 ### Модификаторы и трансформации
 
-- Модуль **«Модификаторы»** показывает два независимых статуса **всех выделенных мешей**: **модификаторы** (Bevel, Remesh, Hollow и т.п.) и **трансформации** (поворот, масштаб). Если активный объект чист, а у других выделенных есть что применить, статус это покажет.
-- Модификаторов нет — галочка **«Модификаторы применены»**. Есть модификаторы — красное **«Модификаторы не применены: N»** (для нескольких объектов — ещё и число объектов) и список имён.
-- Поворот и масштаб в норме — галочка **«Трансформации применены»**. Если изменить масштаб или поворот в полях выше, панель сама покажет **«Трансформации не применены»** и список: «масштаб», «поворот» или оба. Для нескольких объектов будет строка вида **«Трансформации не применены (K из M)»**. Положение (location) сюда не относится — оно не сбрасывается.
-- Кнопка **«Применить модификаторы»** применяет все модификаторы каждого выделенного меша по порядку стека. Если стеки пусты, кнопка неактивна.
-- Кнопка **«Применить трансформации»** применяет поворот и масштаб **у каждого выделенного меша отдельно**. Положение, выставленный пивот, исходное выделение и активный объект остаются на месте. Если трансформации уже применены, кнопка неактивна. Действие поддерживает Undo.
+- Модуль **«Модификаторы»** оценивает **все выделенные меши**: **модификаторы** (Bevel, Remesh, Hollow и т.п.) и **трансформации** (поворот, масштаб). Если активный объект чист, а у других выделенных есть что применить, это будет видно.
+- Есть неприменённые модификаторы — красное **«Модификаторы не применены: N»** (для нескольких объектов — ещё и число объектов) и список имён. Если стек пуст, предупреждения нет.
+- Если изменить масштаб или поворот в полях выше, панель сама покажет **«Трансформации не применены»** и список: «масштаб», «поворот» или оба. Для нескольких объектов будет строка вида **«Трансформации не применены (K из M)»**. Положение (location) сюда не относится — оно не сбрасывается. Когда всё в норме, статусной строки с галочкой нет.
+- Кнопка **«Применить модификаторы»** применяет все модификаторы каждого выделенного меша по порядку стека. Если стеки пусты, кнопка неактивна. Когда есть что применить — **горит синим**.
+- Кнопка **«Применить трансформации»** применяет поворот и масштаб **у каждого выделенного меша отдельно**. Положение, выставленный пивот, исходное выделение и активный объект остаются на месте. Когда применять нечего — кнопка неактивна; когда есть работа — **горит синим**. Действие поддерживает Undo.
 - Кнопка **«Пивот → центр масс»** переносит начало координат (пивот) каждого выделенного меша в центр масс его геометрии: сначала расчёт по объёму, при невозможности — по площади поверхности. Положение геометрии в сцене не меняется.
 - Отдельные модификаторы по-прежнему можно применить вручную в стеке (например, Hollow).
 
@@ -233,7 +242,7 @@
 
 1. **Blender 4.2+** (проверено на 5.2.2 LTS, 5.3.0 и 5.3.1).
 2. `Edit → Preferences → Add-ons → Install from Disk…`
-3. Выбрать `Brekhilda.py` из репозитория или архив `Brekhilda_0.9.40.zip`.
+3. Выбрать `Brekhilda.py` из репозитория или архив `Brekhilda_0.9.41.zip`.
 4. Включить **Brekhilda**.
 5. В 3D-окне нажать **N** → вкладка **Brekhilda**.
 
@@ -285,4 +294,4 @@ Brekhilda — это не «сделал и забыл». Я **пользуюс�
 
 ### English (short)
 
-**Brekhilda** is a Blender add-on that started as a heightfield draft-angle tool for 3-axis CNC milling and grew into a modular toolkit for 3D printing, mold making and laser engraving. Modules can be enabled or disabled, arranged into custom tabs, hidden or shown, and the Q menu is customizable. Version 0.9.37 added independent **Position / Rotation / Scale** modules for the active object, a **Modifiers** status module (a checkmark when the stack is empty, a warning with modifier names otherwise), and a per-module **No title** setting that hides a block's header row. Version 0.9.38 added **Pivot → center of mass**. Version 0.9.39 split modifier status from transform status and added **Apply transforms**. Version 0.9.40 makes the whole Modifiers module work on **all selected meshes**: status covers the full selection, **Apply modifiers**, **Apply transforms** and **Pivot → center of mass** run on each selected mesh individually while keeping the selection and active object. The add-on interface supports **Russian and English**; unfinished parts are marked as **(Beta)** — dimension lines, laser engraving (Along line), and Rename (auto-classification/learning is still in progress; manual mode is recommended). Built and tested on Blender 5.2.2 LTS and 5.3.x; GPL-3.0.
+**Brekhilda** is a Blender add-on that started as a heightfield draft-angle tool for 3-axis CNC milling and grew into a modular toolkit for 3D printing, mold making and laser engraving. Modules can be enabled or disabled, arranged into custom tabs, hidden or shown, and the Q menu is customizable. Version 0.9.37 added independent **Position / Rotation / Scale** modules for the active object, a **Modifiers** status module, and a per-module **No title** setting that hides a block's header row. Version 0.9.38 added **Pivot → center of mass**. Version 0.9.39 split modifier status from transform status and added **Apply transforms**. Version 0.9.40 made the whole Modifiers module work on **all selected meshes**, per object. Version 0.9.41 replaced the applied checkmarks with button highlighting: **Apply modifiers** and **Apply transforms** light up blue only when there is something to apply. The add-on interface supports **Russian and English**; unfinished parts are marked as **(Beta)** — dimension lines, laser engraving (Along line), and Rename (auto-classification/learning is still in progress; manual mode is recommended). Built and tested on Blender 5.2.2 LTS and 5.3.x; GPL-3.0.
